@@ -339,6 +339,16 @@ public sealed class ExportTools(AudioIo audio, Transport transport, TrackCollect
         return new AudioWarpState(info.StartBeat, info.WarpEnabled, info.WarpMode.ToString(),
             info.WarpBeats, info.WarpPlayStart, info.WarpPlayEnd, sr, markers);
     });
+
+    [McpServerTool(Name = "add_audio_file"), ToolSafety(Safety.Change), Description(
+        "Import an audio file (WAV/FLAC/MP3) onto an audio track at startBeat (default 0). "
+        + "Returns the new clip index (or -1 on failure).")]
+    public Task<int> AddAudioFile(int trackId, string path, double startBeat = 0, float gain = 1f) => Mutate(() =>
+    {
+        if (!File.Exists(path)) throw new FileNotFoundException($"Audio file not found: {path}", path);
+        var clips = tracks.FindById(trackId)?.Clips ?? throw new ArgumentException($"No track {trackId}.");
+        return clips.AddAudio(path, Math.Max(0, startBeat), 0, 0, Math.Clamp(gain, 0f, 4f));
+    });
     private static WavBitDepth ParseDepth(string s) => s.ToLowerInvariant() switch
     {
         "pcm16" or "16" => WavBitDepth.Pcm16,
