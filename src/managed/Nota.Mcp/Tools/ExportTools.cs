@@ -126,6 +126,20 @@ public sealed class ExportTools(AudioIo audio, Transport transport, TrackCollect
             transport.PositionBeats, transport.Bpm);
     });
 
+    [McpServerTool(Name = "focus_range"), ToolSafety(Safety.Read), Description(
+        "Scroll and zoom the Arrangement viewport to frame [startBeat, endBeat], optionally selecting trackId, "
+        + "moving the playhead to startBeat, and setting the loop region.")]
+    public Task<object> FocusRange(double startBeat, double endBeat, int? trackId = null,
+        bool seekPlayhead = true, bool setLoop = false) => Read<object>(() =>
+    {
+        double s = Math.Max(0, startBeat);
+        double e = Math.Max(s + 0.25, endBeat);
+        if (seekPlayhead) transport.Seek(s);
+        if (setLoop) transport.SetLoop(true, s, e);
+        timelineSelection?.FocusRange(s, e, trackId);
+        return new { startBeat = s, endBeat = e, trackId, seekPlayhead, setLoop };
+    });
+
     [McpServerTool(Name = "listen_range"), ToolSafety(Safety.Read), Description(
         "Offline-render a range (and optionally specific tracks) to an audio file and return its path, duration, "
         + "RMS/peak dBFS, and resolved range/source. If startBeat/lengthBeats are omitted, falls back in order: "

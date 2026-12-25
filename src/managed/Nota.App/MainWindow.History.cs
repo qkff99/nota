@@ -40,6 +40,8 @@ public partial class MainWindow : IHistoryHost, Nota.Mcp.IProjectVersionsAccess,
     void Nota.Mcp.IProjectVersionsAccess.NotifyHistoryChanged() => HistoryChanged?.Invoke();
 
     Nota.Mcp.TimelineSelectionInfo Nota.Mcp.ITimelineSelectionAccess.CaptureSelection() => Timeline.CaptureSelection();
+    void Nota.Mcp.ITimelineSelectionAccess.FocusRange(double startBeat, double endBeat, int? trackId)
+        => Timeline.FocusRange(startBeat, endBeat, trackId);
 
     /// <summary>Builds the browser's History tab and keeps it in step with the project.</summary>
     private void SetUpHistoryTab()

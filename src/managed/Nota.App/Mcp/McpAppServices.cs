@@ -94,6 +94,8 @@ public sealed class TimelineSelectionBridge : ITimelineSelectionAccess
     public TimelineSelectionInfo CaptureSelection()
         => Target?.CaptureSelection()
            ?? new TimelineSelectionInfo(false, 0, 0, Array.Empty<int>(), -1, -1, Array.Empty<SelectedClipInfo>());
+    public void FocusRange(double startBeat, double endBeat, int? trackId = null)
+        => Target?.FocusRange(startBeat, endBeat, trackId);
 }
 
 /// <summary>Starts/stops the loopback MCP HTTP server to match the current settings.</summary>

@@ -91,6 +91,7 @@ public readonly record struct TimelineSelectionInfo(
 public interface ITimelineSelectionAccess
 {
     TimelineSelectionInfo CaptureSelection();
+    void FocusRange(double startBeat, double endBeat, int? trackId = null);
 }
 
 /// <summary>One knob of the focused page: its parameter (null name = empty knob) and value 0..1.</summary>

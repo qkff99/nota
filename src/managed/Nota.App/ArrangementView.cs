@@ -1374,6 +1374,21 @@ public sealed partial class ArrangementView : UserControl
             SelTrackId, SelClipIndex, ordered);
     }
 
+    /// <summary>Scroll and zoom the Arrangement viewport to frame [startBeat, endBeat] (for MCP).</summary>
+    public void FocusRange(double startBeat, double endBeat, int? trackId = null)
+    {
+        double w = _lanes.Bounds.Width;
+        if (w <= 0) return;
+        double s = Math.Max(0, startBeat);
+        double span = Math.Max(0.25, endBeat - s);
+        double pad = span * 0.04;
+        double viewStart = Math.Max(0, s - pad);
+        double viewSpan = (s + span + pad) - viewStart;
+        double ppb = Math.Clamp(w / viewSpan, TimelineViewport.MinPixelsPerBeat, TimelineViewport.MaxPixelsPerBeat);
+        ApplyOverviewView(ppb, viewStart);
+        if (trackId is > 0) Select(trackId.Value, -1);
+    }
+
     internal void OnClipDoubleClicked(int trackId, int clipIndex, bool isMidi)
     {
         if (isMidi) MidiClipActivated?.Invoke(trackId, clipIndex);
