@@ -1404,6 +1404,11 @@ public sealed partial class ArrangementView
                 }
                 convert.Items.Add(ConvItem(Loc.T("arrangement.lane_control.drums_to_new_midi_track"), ClipConvertMode.Drums));
                 convert.Items.Add(ConvItem(Loc.T("arrangement.lane_control.slice_to_new_midi_track"), ClipConvertMode.Slice));
+                if (canTranscribe && _o.BuildTranscribeModelMenu?.Invoke() is { } modelMenu)
+                {
+                    convert.Items.Add(new Separator());
+                    convert.Items.Add(modelMenu);
+                }
                 if (!canTranscribe)
                 {
                     convert.Items.Add(new Separator());

@@ -291,6 +291,8 @@ public sealed partial class ArrangementView : UserControl
     public event Action? TranscriptionModelRequested;
     /// <summary>Whether Convert Melody / Harmony run on the AI model (else the menu offers it).</summary>
     public Func<bool>? CanTranscribe { get; set; }
+    /// <summary>Optional submenu item showing and selecting the active transcription model.</summary>
+    public Func<Control?>? BuildTranscribeModelMenu { get; set; }
     /// <summary>A context menu asked for a new track. MainWindow owns creation — the seed
     /// MIDI clip, the session / modular / device-chain refreshes and the status line — so the
     /// menu only asks, and the toolbar's + buttons and these entries stay one behaviour.

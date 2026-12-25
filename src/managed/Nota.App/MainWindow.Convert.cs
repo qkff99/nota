@@ -11,6 +11,7 @@ using Nota.Engine;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Nota.Application;
@@ -214,24 +215,98 @@ public partial class MainWindow
 
     private static IClipAi Ai => App.Services.GetRequiredService<IClipAi>();
 
-    // Convert Melody / Harmony with the basic-pitch model, when it's installed (Settings →
-    // Downloads → AI Models): polyphonic notes with their own velocities; Melody keeps the
-    // strongest note wherever notes overlap. Otherwise the DSP converters below run.
+    private string _transcribeEngine = "auto";
+    private string _transcribeModel = "auto";
+
+    private string ActiveTranscribeLabel()
+    {
+        var installed = Ai.InstalledMuscriptorModels;
+        if (_transcribeEngine == "basic-pitch" || (_transcribeEngine == "auto" && installed.Length == 0))
+            return "Basic Pitch (CPU)";
+        string size = _transcribeModel != "auto" && installed.Contains(_transcribeModel) ? _transcribeModel : installed.FirstOrDefault() ?? "missing";
+        return $"MuScriptor {size} (Vulkan)";
+    }
+
+    private Avalonia.Controls.Control BuildTranscribeModelMenu()
+    {
+        var installed = Ai.InstalledMuscriptorModels;
+        var menu = MenuKit.Item($"Model: {ActiveTranscribeLabel()}");
+        void AddChoice(string label, string engine, string model)
+        {
+            bool active = _transcribeEngine == engine && _transcribeModel == model;
+            menu.Items.Add(MenuKit.Item(active ? $"• {label}" : label, null, () =>
+            {
+                _transcribeEngine = engine;
+                _transcribeModel = model;
+                Status($"Convert to MIDI model: {ActiveTranscribeLabel()}");
+            }));
+        }
+        var autoTarget = installed.Length > 0 ? $"MuScriptor {installed[0]}" : "Basic Pitch";
+        AddChoice($"Auto ({autoTarget})", "auto", "auto");
+        foreach (var size in installed)
+            AddChoice($"MuScriptor {size} (Vulkan)", "muscriptor", size);
+        AddChoice("Basic Pitch (CPU)", "basic-pitch", "auto");
+        return menu;
+    }
+
+    // Convert Melody / Harmony with the selected AI model (MuScriptor Vulkan when installed, else
+    // basic-pitch): polyphonic notes with RMS-based velocities; Melody keeps the strongest line.
+    // When Harmony detects multiple MuScriptor instrument groups, creates one MIDI track per group inside a folder.
     private async Task ConvertWithModelAsync(float[] mono, double sr, double startBeat, double clipBeats, bool melody, IProgress<ProgressReport> prog)
     {
         string what = melody ? "melody" : "harmony";
-        prog.Report(ProgressReport.At(0, Loc.T("main.convert.listening_for_notes")));
-        var p = new Progress<double>(f => prog.Report(ProgressReport.At(f, Loc.T("main.convert.listening_for_notes"))));
-        var heard = await Task.Run(() => Ai.Transcribe(mono, sr, p));
-        if (melody) heard = Transcription.Monophonic(heard);
-        var notes = Transcription.ToClipNotes(heard, mono.Length / sr, clipBeats);
-        if (notes.Length == 0) { Status(Loc.F("main.convert.no_found", what)); return; }
+        string label = ActiveTranscribeLabel();
+        prog.Report(ProgressReport.At(0, $"{Loc.T("main.convert.listening_for_notes")} ({label})"));
+        var p = new Progress<double>(f => prog.Report(ProgressReport.At(f, $"{Loc.T("main.convert.listening_for_notes")} ({label})")));
+        var run = await Task.Run(() => Ai.TranscribeWithOptions(mono, sr, _transcribeEngine, _transcribeModel, null, p));
+
+        double audioSec = mono.Length / sr;
+        double lenBeats = Math.Max(0.25, clipBeats);
+        var hasGroups = !melody && run.Groups is { Count: > 0 } && run.Groups.Count == run.Notes.Count;
+        var grouped = hasGroups
+            ? run.Notes.Select((n, i) => (Note: n, Group: run.Groups![i]))
+                .GroupBy(x => x.Group)
+                .OrderByDescending(g => g.Count())
+                .ToList()
+            : null;
+
+        if (grouped is { Count: > 1 })
+        {
+            var ids = new List<int>(grouped.Count);
+            var summary = new List<string>(grouped.Count);
+            int total = 0, firstClip = -1;
+            foreach (var g in grouped)
+            {
+                var notes = Transcription.ToClipNotes(g.Select(x => x.Note).ToList(), audioSec, clipBeats);
+                if (notes.Length == 0) continue;
+                var tr = Engine.Tracks.AddInstrument(Nota.Engine.InstrumentKind.VoltSynth);
+                tr.Name = g.Key;
+                int mc = tr.Clips.AddMidi(startBeat, lenBeats);
+                tr.Clips.SetNotes(mc, notes);
+                ids.Add(tr.Id);
+                summary.Add($"{g.Key}: {notes.Length}");
+                total += notes.Length;
+                if (firstClip < 0) firstClip = mc;
+            }
+            if (ids.Count == 0) { Status($"{Loc.F("main.convert.no_found", what)} ({run.Model} · {run.Device})"); return; }
+            var folder = ids.Count > 1 ? Engine.Tracks.Group(ids.ToArray()) : null;
+            if (folder is not null) folder.Name = $"MIDI ({run.Model.Replace(".gguf", "")})";
+            Timeline.Refresh(); Timeline.Select(ids[0], firstClip); ShowDevices(ids[0]); _session?.Refresh();
+            Status($"Converted {what}: {total} notes / {ids.Count} tracks ({string.Join(", ", summary)}) · {run.Model} · {run.Device}");
+            return;
+        }
+
+        IReadOnlyList<TranscribedNote> heard = melody ? Transcription.Monophonic(run.Notes) : run.Notes;
+        var singleNotes = Transcription.ToClipNotes(heard, audioSec, clipBeats);
+        if (singleNotes.Length == 0) { Status($"{Loc.F("main.convert.no_found", what)} ({run.Model} · {run.Device})"); return; }
         var track = Engine.Tracks.AddInstrument(Nota.Engine.InstrumentKind.VoltSynth);
+        if (grouped is { Count: 1 }) track.Name = grouped[0].Key;
         int t = track.Id;
-        int mc = track.Clips.AddMidi(startBeat, Math.Max(0.25, clipBeats));
-        track.Clips.SetNotes(mc, notes);
-        Timeline.Refresh(); Timeline.Select(t, mc); ShowDevices(t); _session?.Refresh();
-        Status(Loc.F("main.convert.converted_notes_new_track", what, notes.Length, t));
+        int clip = track.Clips.AddMidi(startBeat, lenBeats);
+        track.Clips.SetNotes(clip, singleNotes);
+        Timeline.Refresh(); Timeline.Select(t, clip); ShowDevices(t); _session?.Refresh();
+        var grpTag = grouped is { Count: 1 } ? $" [{grouped[0].Key}]" : "";
+        Status($"{Loc.F("main.convert.converted_notes_new_track", what, singleNotes.Length, t)}{grpTag} · {run.Model} · {run.Device}");
     }
 
     // Convert Harmony: harmonic-sum pitch estimation (AudioHarmony) → polyphonic note spans on a new

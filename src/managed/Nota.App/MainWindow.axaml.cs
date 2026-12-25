@@ -251,6 +251,7 @@ public partial class MainWindow : Window
         Timeline.ConvertClipRequested += OnConvertClip;   // audio clip → MIDI (Convert / Slice)
         Timeline.SeparateStemsRequested += OnSeparateStems;   // audio clip → stem tracks (AI model)
         Timeline.CanTranscribe = () => Ai.CanTranscribe;
+        Timeline.BuildTranscribeModelMenu = BuildTranscribeModelMenu;
         Timeline.TranscriptionModelRequested += async () =>
         {
             if (await EnsureModelAsync(AiModels.Transcription, Loc.T("main.convert_to_midi")) && _vm is not null)

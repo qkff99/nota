@@ -60,12 +60,22 @@ public sealed class AiTools(
         return new StemsResult(group, kids);
     }
 
-    public sealed record ConvertResult(int TrackId, int ClipIndex, int Notes, string Engine = "", string Model = "", string Device = "");
+    public sealed record ConvertResult(
+        int TrackId,
+        int ClipIndex,
+        int Notes,
+        string Engine = "",
+        string Model = "",
+        string Device = "",
+        Dictionary<string, int>? Groups = null,
+        int[]? TrackIds = null,
+        int? GroupTrackId = null);
 
     [McpServerTool(Name = "convert_audio_to_midi"), ToolSafety(Safety.Change), Description(
-        "Transcribe an audio clip into a MIDI clip on a new Nota Volt track, lined up with it. "
+        "Transcribe an audio clip into MIDI track(s) lined up with it. "
         + "Uses MuScriptor (Vulkan, from %APPDATA%\\NeuralNote\\models) when available, else basic-pitch. "
         + "'harmony' keeps every note (chords, polyphony); 'melody' keeps one line, the strongest note wherever notes overlap. "
+        + "When splitByInstrument is true and MuScriptor detects multiple instrument groups in harmony mode, creates one named MIDI track per group inside a folder. "
         + "Optional engine ('auto'|'muscriptor'|'basic-pitch'), model ('auto'|'large'|'medium'|'small'), and instruments (comma-separated MuScriptor group names, e.g. 'electric_bass,synth_lead').")]
     public async Task<ConvertResult> ConvertAudioToMidi(
         [Description("Track id of the audio clip")] int trackId,
@@ -73,7 +83,8 @@ public sealed class AiTools(
         [Description("melody | harmony")] string mode = "harmony",
         [Description("auto | muscriptor | basic-pitch")] string engine = "auto",
         [Description("auto | large | medium | small (MuScriptor only)")] string model = "auto",
-        [Description("Optional comma-separated MuScriptor instrument groups (empty = all)")] string? instruments = null)
+        [Description("Optional comma-separated MuScriptor instrument groups (empty = all)")] string? instruments = null,
+        [Description("Create one MIDI track per detected MuScriptor instrument group in harmony mode")] bool splitByInstrument = true)
     {
         bool melody = mode.Equals("melody", StringComparison.OrdinalIgnoreCase);
         if (!melody && !mode.Equals("harmony", StringComparison.OrdinalIgnoreCase))
@@ -94,16 +105,54 @@ public sealed class AiTools(
         });
         var ct = AssistantToken;
         var run = await Task.Run(() => ai.TranscribeWithOptions(mono, sr, engine, model, instruments, ct: ct), ct);
+        double audioSec = mono.Length / sr;
+        double lenBeats = Math.Max(0.25, clipBeats);
+        var hasGroups = run.Groups is { Count: > 0 } && run.Groups.Count == run.Notes.Count;
+        var groupCounts = hasGroups
+            ? run.Groups!.GroupBy(g => g).OrderByDescending(g => g.Count()).ToDictionary(g => g.Key, g => g.Count())
+            : null;
+
+        if (!melody && splitByInstrument && hasGroups && groupCounts!.Count > 1)
+        {
+            var grouped = run.Notes.Select((n, i) => (Note: n, Group: run.Groups![i]))
+                .GroupBy(x => x.Group)
+                .OrderByDescending(g => g.Count())
+                .Select(g => (Group: g.Key, Notes: Transcription.ToClipNotes(g.Select(x => x.Note).ToList(), audioSec, clipBeats)))
+                .Where(g => g.Notes.Length > 0)
+                .ToList();
+            if (grouped.Count == 0) throw new InvalidOperationException("No notes found in that clip.");
+            return await Mutate(() =>
+            {
+                if (tracks.ProjectGeneration != generation) throw new InvalidOperationException("The project changed while transcribing the clip.");
+                var ids = new List<int>(grouped.Count);
+                int total = 0, firstClip = 0;
+                for (int i = 0; i < grouped.Count; i++)
+                {
+                    var tr = tracks.AddInstrument(InstrumentKind.VoltSynth);
+                    tr.Name = grouped[i].Group;
+                    int c = tr.Clips.AddMidi(startBeat, lenBeats);
+                    tr.Clips.SetNotes(c, grouped[i].Notes);
+                    ids.Add(tr.Id);
+                    total += grouped[i].Notes.Length;
+                    if (i == 0) firstClip = c;
+                }
+                var folder = ids.Count > 1 ? tracks.Group(ids.ToArray()) : null;
+                if (folder is not null) folder.Name = $"MIDI ({run.Model.Replace(".gguf", "")})";
+                return new ConvertResult(ids[0], firstClip, total, run.Engine, run.Model, run.Device, groupCounts, ids.ToArray(), folder?.Id);
+            });
+        }
+
         IReadOnlyList<TranscribedNote> heard = melody ? Transcription.Monophonic(run.Notes) : run.Notes;
-        var notes = Transcription.ToClipNotes(heard, mono.Length / sr, clipBeats);
+        var notes = Transcription.ToClipNotes(heard, audioSec, clipBeats);
         if (notes.Length == 0) throw new InvalidOperationException($"No {(melody ? "melody" : "notes")} found in that clip.");
         return await Mutate(() =>
         {
             if (tracks.ProjectGeneration != generation) throw new InvalidOperationException("The project changed while transcribing the clip.");
             var track = tracks.AddInstrument(InstrumentKind.VoltSynth);
-            int clip = track.Clips.AddMidi(startBeat, Math.Max(0.25, clipBeats));
+            if (hasGroups && groupCounts!.Count == 1) track.Name = groupCounts.Keys.First();
+            int clip = track.Clips.AddMidi(startBeat, lenBeats);
             track.Clips.SetNotes(clip, notes);
-            return new ConvertResult(track.Id, clip, notes.Length, run.Engine, run.Model, run.Device);
+            return new ConvertResult(track.Id, clip, notes.Length, run.Engine, run.Model, run.Device, groupCounts, [track.Id]);
         });
     }
 }
