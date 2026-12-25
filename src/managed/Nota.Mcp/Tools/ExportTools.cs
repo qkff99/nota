@@ -268,6 +268,77 @@ public sealed class ExportTools(AudioIo audio, Transport transport, TrackCollect
                 rmsDb, peakDb, isolated, source, note);
         });
     }
+
+    public sealed record WarpMarkerInfo(double SourceFrame, double Beat);
+    public sealed record AudioWarpState(
+        double StartBeat, bool WarpEnabled, string WarpMode, double WarpBeats,
+        double WarpPlayStart, double WarpPlayEnd, double SourceSampleRate,
+        WarpMarkerInfo[] Markers);
+
+    private static WarpMode ParseWarpMode(string s) => s.Trim().ToLowerInvariant() switch
+    {
+        "beats" => WarpMode.Beats,
+        "tones" => WarpMode.Tones,
+        "texture" => WarpMode.Texture,
+        "complexpro" or "complex_pro" or "complex-pro" => WarpMode.ComplexPro,
+        "repitch" or "re_pitch" or "re-pitch" => WarpMode.RePitch,
+        _ => WarpMode.Complex,
+    };
+
+    [McpServerTool(Name = "get_audio_clip_warp"), ToolSafety(Safety.Read), Description(
+        "Read an audio clip's warp state, mode, playStart/playEnd trim window, source sample rate, and warp markers.")]
+    public Task<AudioWarpState> GetAudioClipWarp(int trackId, int clipIndex) => Read(() =>
+    {
+        var clips = tracks.FindById(trackId)?.Clips ?? throw new ArgumentException($"No track {trackId}.");
+        if (!clips.TryGetAudioClipInfo(clipIndex, out var info))
+            throw new ArgumentException($"No audio clip {clipIndex} on track {trackId}.");
+        clips.ReadAudioMono(clipIndex, null, out double sr);
+        var (src, beats) = clips.GetWarpMarkers(clipIndex);
+        var markers = new WarpMarkerInfo[src.Length];
+        for (int i = 0; i < src.Length; i++) markers[i] = new WarpMarkerInfo(src[i], beats[i]);
+        return new AudioWarpState(info.StartBeat, info.WarpEnabled, info.WarpMode.ToString(),
+            info.WarpBeats, info.WarpPlayStart, info.WarpPlayEnd, sr, markers);
+    });
+
+    [McpServerTool(Name = "set_audio_clip_warp"), ToolSafety(Safety.Change), Description(
+        "Enable/configure warp and replace warp markers on an audio clip (one undo step). "
+        + "mode = beats | tones | texture | complex | complex_pro | repitch. "
+        + "sourceFrames and beats must have equal length >= 2. playStartBeat / playEndBeat optionally trim the warped window.")]
+    public Task<AudioWarpState> SetAudioClipWarp(
+        int trackId, int clipIndex, double[]? sourceFrames = null, double[]? beats = null,
+        bool enabled = true, string mode = "complex",
+        double? playStartBeat = null, double? playEndBeat = null) => Mutate(() =>
+    {
+        var clips = tracks.FindById(trackId)?.Clips ?? throw new ArgumentException($"No track {trackId}.");
+        if (!clips.TryGetAudioClipInfo(clipIndex, out _))
+            throw new ArgumentException($"No audio clip {clipIndex} on track {trackId}.");
+        history.BeginGroup();
+        try
+        {
+            clips.SetWarp(clipIndex, enabled, ParseWarpMode(mode));
+            if (sourceFrames is not null || beats is not null)
+            {
+                if (sourceFrames is null || beats is null || sourceFrames.Length != beats.Length || sourceFrames.Length < 2)
+                    throw new ArgumentException("sourceFrames and beats must both be provided with equal length >= 2.");
+                clips.SetWarpMarkers(clipIndex, sourceFrames, beats);
+            }
+            if (playStartBeat.HasValue || playEndBeat.HasValue)
+            {
+                clips.TryGetAudioClipInfo(clipIndex, out var cur);
+                double ps = playStartBeat ?? cur.WarpPlayStart;
+                double pe = playEndBeat ?? (cur.WarpPlayEnd > ps ? cur.WarpPlayEnd : cur.WarpBeats);
+                clips.SetWarpTrim(clipIndex, ps, pe);
+            }
+        }
+        finally { history.EndGroup(); }
+        clips.TryGetAudioClipInfo(clipIndex, out var info);
+        clips.ReadAudioMono(clipIndex, null, out double sr);
+        var (src, bts) = clips.GetWarpMarkers(clipIndex);
+        var markers = new WarpMarkerInfo[src.Length];
+        for (int i = 0; i < src.Length; i++) markers[i] = new WarpMarkerInfo(src[i], bts[i]);
+        return new AudioWarpState(info.StartBeat, info.WarpEnabled, info.WarpMode.ToString(),
+            info.WarpBeats, info.WarpPlayStart, info.WarpPlayEnd, sr, markers);
+    });
     private static WavBitDepth ParseDepth(string s) => s.ToLowerInvariant() switch
     {
         "pcm16" or "16" => WavBitDepth.Pcm16,
