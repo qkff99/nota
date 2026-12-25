@@ -190,16 +190,41 @@ public sealed class ClipAi(TrackCollection tracks, AudioIo audio, EditHistory hi
 
     // ---- Convert to MIDI ----------------------------------------------------------------
 
-    /// <summary>Whether Convert Melody / Harmony can use basic-pitch.</summary>
-    public bool CanTranscribe => models.IsInstalled(AiModels.Transcription) && models.RuntimePath is not null;
+    /// <summary>Whether Convert Melody / Harmony can use MuScriptor or basic-pitch.</summary>
+    public bool CanTranscribe => MuscriptorTranscriber.IsAvailable || (models.IsInstalled(AiModels.Transcription) && models.RuntimePath is not null);
 
-    /// <summary>Notes in <paramref name="mono"/> (any rate) with basic-pitch; times in seconds.</summary>
+    public string[] InstalledMuscriptorModels => MuscriptorTranscriber.CliPath is not null ? MuscriptorTranscriber.InstalledModels() : [];
+
+    /// <summary>Notes in <paramref name="mono"/> (any rate): uses MuScriptor when available, else basic-pitch.</summary>
     public IReadOnlyList<TranscribedNote> Transcribe(float[] mono, double sampleRate, IProgress<double>? progress = null, CancellationToken ct = default)
+        => TranscribeWithOptions(mono, sampleRate, "auto", null, null, progress, ct).Notes;
+
+    public TranscriptionRun TranscribeWithOptions(float[] mono, double sampleRate, string engine = "auto", string? model = null, string? instruments = null, IProgress<double>? progress = null, CancellationToken ct = default)
     {
-        var (runtime, model) = Require(AiModels.Transcription);
+        bool useMuscriptor = engine.Equals("muscriptor", StringComparison.OrdinalIgnoreCase)
+            || (engine.Equals("auto", StringComparison.OrdinalIgnoreCase) && MuscriptorTranscriber.IsAvailable);
+
+        if (useMuscriptor)
+        {
+            if (!MuscriptorTranscriber.IsAvailable)
+                throw new InvalidOperationException($"MuScriptor is not available (cli={MuscriptorTranscriber.CliPath ?? "missing"}, modelsDir={MuscriptorTranscriber.ModelsDir}).");
+            progress?.Report(0.05);
+            var x16 = Resampler.Convert(mono, sampleRate, MuscriptorTranscriber.SampleRate, ct);
+            var res = MuscriptorTranscriber.Transcribe(x16, model, instruments, ct);
+            progress?.Report(1.0);
+            var notes = res.Notes.Select(n => new TranscribedNote(n.Onset, n.Offset, n.Pitch, n.Amplitude)).ToList();
+            var groups = res.Notes.Select(n => n.Group).ToList();
+            return new TranscriptionRun("muscriptor", res.Model, $"{res.Device} ({res.Backend})", notes, groups);
+        }
+
+        if (!engine.Equals("basic-pitch", StringComparison.OrdinalIgnoreCase) && !engine.Equals("auto", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("engine must be 'auto', 'muscriptor' or 'basic-pitch'.");
+
+        var (runtime, bpModel) = Require(AiModels.Transcription);
         var x = Resampler.Convert(mono, sampleRate, PitchTranscriber.SampleRate, ct);
-        using var tr = new PitchTranscriber(runtime, model);
-        return tr.Transcribe(x, progress, ct);
+        using var tr = new PitchTranscriber(runtime, bpModel);
+        var bpNotes = tr.Transcribe(x, progress, ct);
+        return new TranscriptionRun("basic-pitch", "basic-pitch", "CPU", bpNotes);
     }
 
     // ---- helpers ------------------------------------------------------------------------

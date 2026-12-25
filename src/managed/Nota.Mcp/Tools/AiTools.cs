@@ -26,11 +26,16 @@ public sealed class AiTools(
         [property: Description("What installing it would download now, in MB (the AI runtime included the first time)")] double DownloadMb);
 
     [McpServerTool(Name = "list_ai_models"), ToolSafety(Safety.Read), Description(
-        "List the AI models Nota can run on this computer (htdemucs → separate_stems, basic-pitch → convert_audio_to_midi) "
-        + "and whether each is installed. Only the user can install them, in Settings → Downloads → AI Models.")]
+        "List the AI models Nota can run on this computer (htdemucs → separate_stems, muscriptor / basic-pitch → convert_audio_to_midi) "
+        + "and whether each is installed.")]
     public AiModelInfo[] ListAiModels()
-        => models.Models.Select(m => new AiModelInfo(m.Id, m.Name, m.Feature, models.IsInstalled(m.Id),
-               Math.Round(models.DownloadSize(m.Id) / 1048576.0, 1))).ToArray();
+    {
+        var list = models.Models.Select(m => new AiModelInfo(m.Id, m.Name, m.Feature, models.IsInstalled(m.Id),
+               Math.Round(models.DownloadSize(m.Id) / 1048576.0, 1))).ToList();
+        foreach (var size in ai.InstalledMuscriptorModels)
+            list.Add(new AiModelInfo($"muscriptor-{size}", $"MuScriptor {size} (Vulkan)", "Convert to MIDI", true, 0));
+        return list.ToArray();
+    }
 
     public sealed record StemsResult(
         [property: Description("The new group track holding the stems")] int GroupTrackId,
@@ -55,21 +60,25 @@ public sealed class AiTools(
         return new StemsResult(group, kids);
     }
 
-    public sealed record ConvertResult(int TrackId, int ClipIndex, int Notes);
+    public sealed record ConvertResult(int TrackId, int ClipIndex, int Notes, string Engine = "", string Model = "", string Device = "");
 
     [McpServerTool(Name = "convert_audio_to_midi"), ToolSafety(Safety.Change), Description(
-        "Transcribe an audio clip into a MIDI clip on a new Nota Volt track, lined up with it, using the basic-pitch model. "
+        "Transcribe an audio clip into a MIDI clip on a new Nota Volt track, lined up with it. "
+        + "Uses MuScriptor (Vulkan, from %APPDATA%\\NeuralNote\\models) when available, else basic-pitch. "
         + "'harmony' keeps every note (chords, polyphony); 'melody' keeps one line, the strongest note wherever notes overlap. "
-        + "Velocities follow how loud each note is.")]
+        + "Optional engine ('auto'|'muscriptor'|'basic-pitch'), model ('auto'|'large'|'medium'|'small'), and instruments (comma-separated MuScriptor group names, e.g. 'electric_bass,synth_lead').")]
     public async Task<ConvertResult> ConvertAudioToMidi(
         [Description("Track id of the audio clip")] int trackId,
         [Description("Clip index on that track")] int clipIndex,
-        [Description("melody | harmony")] string mode = "harmony")
+        [Description("melody | harmony")] string mode = "harmony",
+        [Description("auto | muscriptor | basic-pitch")] string engine = "auto",
+        [Description("auto | large | medium | small (MuScriptor only)")] string model = "auto",
+        [Description("Optional comma-separated MuScriptor instrument groups (empty = all)")] string? instruments = null)
     {
         bool melody = mode.Equals("melody", StringComparison.OrdinalIgnoreCase);
         if (!melody && !mode.Equals("harmony", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("mode must be 'melody' or 'harmony'.");
-        if (!ai.CanTranscribe) throw new InvalidOperationException("The basic-pitch model" + NotInstalled);
+        if (!ai.CanTranscribe) throw new InvalidOperationException("No transcription model installed (MuScriptor or basic-pitch)" + NotInstalled);
 
         var (mono, sr, startBeat, clipBeats, generation) = await Read(() =>
         {
@@ -84,8 +93,8 @@ public sealed class AiTools(
             return (buf, rate, start, beats, tracks.ProjectGeneration);
         });
         var ct = AssistantToken;
-        var heard = await Task.Run(() => ai.Transcribe(mono, sr, ct: ct), ct);
-        if (melody) heard = Transcription.Monophonic(heard);
+        var run = await Task.Run(() => ai.TranscribeWithOptions(mono, sr, engine, model, instruments, ct: ct), ct);
+        IReadOnlyList<TranscribedNote> heard = melody ? Transcription.Monophonic(run.Notes) : run.Notes;
         var notes = Transcription.ToClipNotes(heard, mono.Length / sr, clipBeats);
         if (notes.Length == 0) throw new InvalidOperationException($"No {(melody ? "melody" : "notes")} found in that clip.");
         return await Mutate(() =>
@@ -94,7 +103,7 @@ public sealed class AiTools(
             var track = tracks.AddInstrument(InstrumentKind.VoltSynth);
             int clip = track.Clips.AddMidi(startBeat, Math.Max(0.25, clipBeats));
             track.Clips.SetNotes(clip, notes);
-            return new ConvertResult(track.Id, clip, notes.Length);
+            return new ConvertResult(track.Id, clip, notes.Length, run.Engine, run.Model, run.Device);
         });
     }
 }

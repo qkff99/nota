@@ -60,6 +60,14 @@ public abstract class StemResult : IDisposable
 /// Stems runs in three steps so the engine stays on its thread: read (engine thread), separate
 /// (any thread; tens of seconds), apply (engine thread, one undo step). Failures throw
 /// <see cref="InvalidOperationException"/> with a user-facing message.</summary>
+/// <summary>Result of a transcription call, carrying the engine/model used and optional per-note group labels.</summary>
+public readonly record struct TranscriptionRun(
+    string Engine,
+    string Model,
+    string Device,
+    IReadOnlyList<TranscribedNote> Notes,
+    IReadOnlyList<string>? Groups = null);
+
 public interface IClipAi
 {
     bool CanSeparate { get; }
@@ -76,4 +84,11 @@ public interface IClipAi
 
     /// <summary>Notes in <paramref name="mono"/> (any sample rate), by start time.</summary>
     IReadOnlyList<TranscribedNote> Transcribe(float[] mono, double sampleRate, IProgress<double>? progress = null, CancellationToken ct = default);
+
+    /// <summary>Transcribe with an explicit engine ("auto" | "muscriptor" | "basic-pitch"), optional model size, and instrument filter.</summary>
+    TranscriptionRun TranscribeWithOptions(float[] mono, double sampleRate, string engine = "auto", string? model = null, string? instruments = null, IProgress<double>? progress = null, CancellationToken ct = default)
+        => new("basic-pitch", "basic-pitch", "CPU", Transcribe(mono, sampleRate, progress, ct));
+
+    /// <summary>Installed external MuScriptor checkpoint sizes (e.g. large, medium, small).</summary>
+    string[] InstalledMuscriptorModels => [];
 }
