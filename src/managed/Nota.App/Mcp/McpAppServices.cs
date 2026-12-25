@@ -87,6 +87,15 @@ public sealed class ProjectVersionsBridge : IProjectVersionsAccess
     public void NotifyHistoryChanged() => Target?.NotifyHistoryChanged();
 }
 
+/// <summary>Hands the MCP selection/listening tools the main window's ArrangementView once it exists.</summary>
+public sealed class TimelineSelectionBridge : ITimelineSelectionAccess
+{
+    public ITimelineSelectionAccess? Target { get; set; }
+    public TimelineSelectionInfo CaptureSelection()
+        => Target?.CaptureSelection()
+           ?? new TimelineSelectionInfo(false, 0, 0, Array.Empty<int>(), -1, -1, Array.Empty<SelectedClipInfo>());
+}
+
 /// <summary>Starts/stops the loopback MCP HTTP server to match the current settings.</summary>
 public sealed class McpService(
     Nota.Engine.TrackCollection tracks, Nota.Engine.EditHistory history, Nota.Engine.Transport engineTransport,
@@ -95,7 +104,7 @@ public sealed class McpService(
     IEngineDispatch dispatch, IArrangementRefresh refresh, ISettingsService settings, ILogSink log,
     IPluginCatalog pluginCatalog, PluginAvailability pluginAvailability, IFactoryPresets factoryPresets, IPresetStore presetStore, IPresetLibrary presetLibrary,
     IAudioExporter exporter, MidiLearnService midiLearn, IDrumKits drumKits, Nota.Application.Samples.SampleProvenance samples,
-    ProjectVersionsBridge projectVersions, IProjectHistory projectHistory, IModelStore models, IClipAi clipAi,
+    ProjectVersionsBridge projectVersions, TimelineSelectionBridge timelineSelection, IProjectHistory projectHistory, IModelStore models, IClipAi clipAi,
     ISampleIndex sampleIndex, Nota.Presentation.TransportViewModel transport, IMosaicPacks mosaicPacks,
     IProcessCpu processCpu, Nota.App.Controllers.ControllerService controllers, Nota.App.Controllers.ControlApplier applier,
     ISkillStore skillStore, IPluginStore pluginStore, ISampleStore sampleStore, IInstallApproval installApproval, IPluginRescan pluginRescan)
@@ -168,6 +177,7 @@ public sealed class McpService(
         s.AddSingleton<IMidiLearnAccess>(new MidiLearnAccess(midiLearn));
         s.AddSingleton<IControllerAccess>(new ControllerAccess(controllers, applier));
         s.AddSingleton<IProjectVersionsAccess>(projectVersions);
+        s.AddSingleton<ITimelineSelectionAccess>(timelineSelection);
         s.AddSingleton(projectHistory);
         s.AddSingleton(models);
         s.AddSingleton(clipAi);

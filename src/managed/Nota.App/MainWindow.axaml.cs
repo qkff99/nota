@@ -220,6 +220,8 @@ public partial class MainWindow : Window
         SetUpHistoryTab();
         var versions = App.Services.GetRequiredService<ProjectVersionsBridge>();
         _bindings.Provide(this, () => versions.Target as MainWindow, v => versions.Target = v);   // MCP version tools
+        var timelineSel = App.Services.GetRequiredService<TimelineSelectionBridge>();
+        _bindings.Provide(this, () => timelineSel.Target as MainWindow, v => timelineSel.Target = v);   // MCP selection/listen tools
         _presets = App.Services.GetRequiredService<IPresetStore>();
         _factory = App.Services.GetRequiredService<IFactoryPresets>();
         _kits = App.Services.GetRequiredService<IDrumKits>();

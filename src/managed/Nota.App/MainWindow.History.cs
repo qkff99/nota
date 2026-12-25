@@ -17,7 +17,7 @@ using Nota.Presentation.Shell;
 
 namespace Nota.App;
 
-public partial class MainWindow : IHistoryHost, Nota.Mcp.IProjectVersionsAccess
+public partial class MainWindow : IHistoryHost, Nota.Mcp.IProjectVersionsAccess, Nota.Mcp.ITimelineSelectionAccess
 {
     private IProjectHistory _history = default!;
     private HistoryView? _historyView;
@@ -38,6 +38,8 @@ public partial class MainWindow : IHistoryHost, Nota.Mcp.IProjectVersionsAccess
     Task<bool> Nota.Mcp.IProjectVersionsAccess.SwitchToVersionAsync(string versionId)
         => SwitchToVersionAsync(versionId, askAboutChanges: false);
     void Nota.Mcp.IProjectVersionsAccess.NotifyHistoryChanged() => HistoryChanged?.Invoke();
+
+    Nota.Mcp.TimelineSelectionInfo Nota.Mcp.ITimelineSelectionAccess.CaptureSelection() => Timeline.CaptureSelection();
 
     /// <summary>Builds the browser's History tab and keeps it in step with the project.</summary>
     private void SetUpHistoryTab()

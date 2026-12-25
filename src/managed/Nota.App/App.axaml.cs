@@ -131,6 +131,7 @@ public partial class App : Avalonia.Application
         services.AddSingleton<ArrangementRefresh>();
         services.AddSingleton<Nota.Mcp.IArrangementRefresh>(sp => sp.GetRequiredService<ArrangementRefresh>());
         services.AddSingleton<ProjectVersionsBridge>();
+        services.AddSingleton<TimelineSelectionBridge>();
         services.AddSingleton<McpService>();
         services.AddSingleton(sp => sp.GetRequiredService<Nota.Engine.Engine>().CustomDevices);
         // Scripts and user tools (specs/127): the library, trust and the runtime; the MCP server

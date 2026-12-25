@@ -74,8 +74,24 @@ public interface IControllerAccess
     SessionSelectionInfo SessionSelection();
 }
 
-/// <summary>What the Session view has selected: kind "none" | "slot" | "scene" (specs/107, contracts/mcp.md).</summary>
+/// <summary>The Session view's selection: kind "none" | "slot" | "scene" (specs/107, contracts/mcp.md).</summary>
 public readonly record struct SessionSelectionInfo(string Kind, int? Track, int? Scene);
+
+/// <summary>A selected clip in the Arrangement view.</summary>
+public readonly record struct SelectedClipInfo(
+    int TrackId, int ClipIndex, double StartBeat, double LengthBeats, bool IsMidi, string Name);
+
+/// <summary>Current Arrangement time-range and clip selection for MCP listening/inspection tools.</summary>
+public readonly record struct TimelineSelectionInfo(
+    bool HasTimeSelection, double TimeStartBeat, double TimeEndBeat, int[] TimeTrackIds,
+    int SelectedTrackId, int SelectedClipIndex, SelectedClipInfo[] SelectedClips);
+
+/// <summary>Facade over the Arrangement view's selection so MCP tools can inspect what the user
+/// highlighted without referencing Nota.App. Runs on the UI thread.</summary>
+public interface ITimelineSelectionAccess
+{
+    TimelineSelectionInfo CaptureSelection();
+}
 
 /// <summary>One knob of the focused page: its parameter (null name = empty knob) and value 0..1.</summary>
 public readonly record struct ControllerKnobInfo(int Knob, string? Name, double? Value);

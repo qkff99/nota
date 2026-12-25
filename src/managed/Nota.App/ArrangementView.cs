@@ -1341,6 +1341,39 @@ public sealed partial class ArrangementView : UserControl
         return list.OrderBy(x => x.Item3).ThenBy(x => x.Item4).Select(x => (x.Item1, x.Item2)).ToList();
     }
 
+    /// <summary>Snapshot of the current Arrangement time-range and clip selection (for MCP).</summary>
+    public Nota.Mcp.TimelineSelectionInfo CaptureSelection()
+    {
+        bool hasTime = HasTimeSelection;
+        var timeTracks = Array.Empty<int>();
+        if (hasTime && _tracks.Count > 0)
+        {
+            int lo = Math.Clamp(_timeSelRowLo, 0, _tracks.Count - 1);
+            int hi = Math.Clamp(_timeSelRowHi, lo, _tracks.Count - 1);
+            timeTracks = new int[hi - lo + 1];
+            for (int r = lo; r <= hi; r++) timeTracks[r - lo] = _tracks[r].Id;
+        }
+
+        var clips = new List<(Nota.Mcp.SelectedClipInfo Info, int Row)>();
+        bool hasMulti = _sel.Count > 0;
+        for (int r = 0; r < _tracks.Count; r++)
+        {
+            var t = _tracks[r];
+            foreach (var c in t.Clips)
+            {
+                bool picked = hasMulti
+                    ? _sel.Contains((t.Id, c.ClipIndex))
+                    : (t.Id == SelTrackId && c.ClipIndex == SelClipIndex);
+                if (picked)
+                    clips.Add((new Nota.Mcp.SelectedClipInfo(t.Id, c.ClipIndex, c.StartBeat, c.LengthBeats, c.IsMidi, c.DisplayName(t.Name)), r));
+            }
+        }
+        var ordered = clips.OrderBy(x => x.Info.StartBeat).ThenBy(x => x.Row).Select(x => x.Info).ToArray();
+        return new Nota.Mcp.TimelineSelectionInfo(
+            hasTime, hasTime ? _timeSelStart : 0, hasTime ? _timeSelEnd : 0, timeTracks,
+            SelTrackId, SelClipIndex, ordered);
+    }
+
     internal void OnClipDoubleClicked(int trackId, int clipIndex, bool isMidi)
     {
         if (isMidi) MidiClipActivated?.Invoke(trackId, clipIndex);
