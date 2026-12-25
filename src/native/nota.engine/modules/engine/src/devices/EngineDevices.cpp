@@ -636,15 +636,37 @@ int32_t DeviceOps::clipAudioMono(
     if (!out) return static_cast<int32_t>(len);
     const int32_t n = static_cast<int32_t>(std::min<int64_t>(len, maxFrames));
     const int ch = sb.channels;
-    for (int32_t i = 0; i < n; ++i) {
-        const int64_t f = off + i;
-        float acc = 0.0f;
-        if (f >= 0 && f < sb.frames) {
-            const float* p = &sb.samples[static_cast<size_t>(f * ch)];
-            for (int k = 0; k < ch; ++k) acc += p[k];
-            acc /= static_cast<float>(ch);
+    if (!sb.samples.empty()) {
+        for (int32_t i = 0; i < n; ++i) {
+            const int64_t f = off + i;
+            float acc = 0.0f;
+            if (f >= 0 && f < sb.frames) {
+                const float* p = &sb.samples[static_cast<size_t>(f * ch)];
+                for (int k = 0; k < ch; ++k) acc += p[k];
+                acc /= static_cast<float>(ch);
+            }
+            out[i] = acc;
         }
-        out[i] = acc;
+    } else if (sb.source) {
+        // Disk-streamed clips keep sb.samples empty and serve frames via sb.source.
+        int32_t slotHint = -1;
+        for (int32_t i = 0; i < n; ++i) {
+            const int64_t f = off + i;
+            float acc = 0.0f;
+            if (f >= 0 && f < sb.frames) {
+                if (ch <= 2) {
+                    float l = 0.0f, r = 0.0f;
+                    sb.readStereoFast(f, slotHint, true, l, r);
+                    acc = ch == 1 ? l : 0.5f * (l + r);
+                } else {
+                    for (int k = 0; k < ch; ++k) acc += sb.source->at(f, k);
+                    acc /= static_cast<float>(ch);
+                }
+            }
+            out[i] = acc;
+        }
+    } else {
+        std::fill_n(out, n, 0.0f);
     }
     return n;
 }
