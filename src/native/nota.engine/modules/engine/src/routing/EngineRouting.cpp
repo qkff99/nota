@@ -605,16 +605,22 @@ bool EngineRuntime::mainAudioOrder(const Graph& graph, std::vector<size_t>& read
 
 bool EngineRuntime::needsMainAudioPlan(const Graph& graph) const {
     bool hasPrintedLatency = false;
+    bool hasGroup = false;
     for (const auto& t : graph.tracks) {
         if (t->mainOutput() != Track::kMainLegacy) return true;
         hasPrintedLatency |= t->frozen() && t->frozenBuf && t->frozenRoutingLatency >= 0;
+        if (t->type() == TrackType::Group) hasGroup = true;
         if (t->type() == TrackType::Group || t->type() == TrackType::Return)
             for (int bus = 0; bus < kMaxReturns; ++bus)
                 if (t->send(bus) != 0) return true;
     }
-    if (!hasPrintedLatency) return false; // ordinary graphs do not walk their device chains here
+    if (!hasPrintedLatency && !hasGroup) return false; // ordinary flat graphs do not walk device chains here
     int32_t maxLatency = 0;
     for (const auto& t : graph.tracks) maxLatency = std::max(maxLatency, devices().trackLatency(*t));
+    // Flat PDC applies (maxLat - ownLat) to leaves AND groups independently, which double-delays
+    // grouped tracks whenever any track/group has latency > 0. Use the DAG MainAudioPlan instead.
+    if (hasGroup && maxLatency > 0) return true;
+    if (!hasPrintedLatency) return false;
     // A printed cumulative mix can outlive its explicit inputs. Keep prepared
     // merge delays when flat PDC cannot represent it, or when it needs extra
     // alignment after another live track gains latency. Legacy blobs retain the

@@ -288,11 +288,16 @@ bool DeviceOps::setPluginState(int32_t trackId, int32_t deviceIndex, const uint8
     if (!t) return false;
     if (deviceIndex < 0) {
         if (!t->instrument) return false;
+        const int32_t latBefore = t->instrument->latencySamples();
         t->instrument->setState(data, size);
+        if (t->instrument->latencySamples() != latBefore) recomputePdc();
         return true;
     }
     if (deviceIndex < static_cast<int32_t>(t->devices.size()) && t->devices[static_cast<size_t>(deviceIndex)]) {
-        t->devices[static_cast<size_t>(deviceIndex)]->setState(data, size);
+        auto& d = t->devices[static_cast<size_t>(deviceIndex)];
+        const int32_t latBefore = d->latencySamples();
+        d->setState(data, size);
+        if (d->latencySamples() != latBefore) recomputePdc();
         return true;
     }
     return false;

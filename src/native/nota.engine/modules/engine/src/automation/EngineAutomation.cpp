@@ -333,11 +333,19 @@ void AutomationOps::pluginParamSet(int32_t trackId, int32_t deviceIndex, int32_t
     // Instrument param that's a CV target → edit routes to the link base (CvTargetKind::Instrument).
     if (deviceIndex < 0) routeCvBaseEdit(1, trackId, -1, paramIndex, normalized);
     if (deviceIndex < 0) {
-        if (t->instrument) t->instrument->pluginParamSet(paramIndex, normalized);
+        if (t->instrument) {
+            const int32_t latBefore = t->instrument->latencySamples();
+            t->instrument->pluginParamSet(paramIndex, normalized);
+            if (t->instrument->latencySamples() != latBefore) rt_.devices().recomputePdc();
+        }
         return;
     }
     if (deviceIndex >= static_cast<int32_t>(t->devices.size())) return;
-    if (auto& d = t->devices[static_cast<size_t>(deviceIndex)]) d->pluginParamSet(paramIndex, normalized);
+    if (auto& d = t->devices[static_cast<size_t>(deviceIndex)]) {
+        const int32_t latBefore = d->latencySamples();
+        d->pluginParamSet(paramIndex, normalized);
+        if (d->latencySamples() != latBefore) rt_.devices().recomputePdc();
+    }
 }
 int32_t AutomationOps::pluginParamIndexOfId(int32_t trackId, int32_t deviceIndex, const std::string& id) const {
     auto t = rt_.findTrackAuthoring(trackId);
