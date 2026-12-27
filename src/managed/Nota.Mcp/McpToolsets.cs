@@ -11,10 +11,11 @@ internal sealed class McpToolsets
     private static readonly Dictionary<string, Type[]> Groups = new(StringComparer.OrdinalIgnoreCase)
     {
         ["core"] = [typeof(TransportTools)],
-        ["project"] = [typeof(ProjectTools), typeof(HistoryTools)],
-        ["arrangement"] = [typeof(TrackTools), typeof(MidiTools), typeof(AutomationTools)],
+        ["project"] = [typeof(ProjectTools), typeof(HistoryTools), typeof(ChangeTools)],
+        ["arrangement"] = [typeof(TrackTools), typeof(MidiTools), typeof(AutomationTools), typeof(ClipEditTools),
+            typeof(StudioContextTools), typeof(ArrangementTools), typeof(VocalTools)],
         ["session"] = [typeof(SessionTools)],
-        ["mixer"] = [typeof(MixerTools)],
+        ["mixer"] = [typeof(MixerTools), typeof(RoutingGraphTools), typeof(ComparisonTools), typeof(AudioTapTools)],
         ["devices"] = [typeof(DeviceInterfaceTools), typeof(DeviceTools), typeof(EffectRackTools), typeof(MidiFxTools), typeof(MidiRackTools)],
         ["instruments"] = [typeof(InstrumentTools), typeof(DrumKitTools), typeof(MosaicTools),
             typeof(RackTools), typeof(RhythmTools), typeof(SampleTools), typeof(TwinTools)],

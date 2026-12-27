@@ -42,6 +42,14 @@ internal static class DeviceInterfaceTests
 
     // Part C's download tools: skills from the registry, plug-ins and sample packs from Nota's stores.
     private static readonly string[] DownloadToolsAdded = ["list_downloads", "install_downloads", "remove_downloads"];
+    private static readonly string[] StudioTools = [
+        "get_timeline_selection", "focus_range", "listen_range", "get_audio_clip_warp", "set_audio_clip_warp", "add_audio_file",
+        "apply_arrangement", "get_clip_details", "edit_clip", "split_clip", "delete_clip", "make_clip_unique",
+        "duplicate_clip", "move_clip_to_track", "patch_clip_notes", "move_notes", "get_studio_context",
+        "configure_audio_tap", "get_audio_tap", "capture_audio_tap", "get_latency_map", "get_render_profile",
+        "change_checkpoint", "get_changes_since", "get_routing_graph", "compare_tracks", "comparison_action", "get_comparison",
+        "list_vocal_takes", "listen_take_range", "comp_take_range", "set_vocal_envelope", "crossfade_vocal_clips",
+        "get_recording_state", "start_vocal_take", "stop_vocal_take"];
 
     // Tool count before spec 143 part A; the budget check keeps the list from growing back.
     private const int ToolsBefore = 407;
@@ -240,7 +248,8 @@ internal static class DeviceInterfaceTests
         var back = Removed.Where(names.Contains).ToArray();
         yield return (back.Length == 0, $"tool list: the per-device tools are gone ({string.Join(", ", back)})");
         yield return (Added.All(names.Contains), "tool list: the four device tools are listed");
-        int budget = ToolsBefore - Removed.Length + Added.Length + SkillToolsAdded.Length + DownloadToolsAdded.Length;
+        int budget = ToolsBefore - Removed.Length + Added.Length + SkillToolsAdded.Length + DownloadToolsAdded.Length + StudioTools.Length;
+        yield return (StudioTools.All(names.Contains), "tool list: the AI Studio fork exposes all local operations");
         yield return (SkillToolsAdded.All(names.Contains), "tool list: the skill tools are listed");
         yield return (DownloadToolsAdded.All(names.Contains), "tool list: the download tools are listed");
         yield return (names.Count <= budget, $"tool list: {names.Count} tools, budget {budget}");

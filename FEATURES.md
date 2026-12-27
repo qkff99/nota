@@ -2169,8 +2169,15 @@ audio effects after it keep running and keep their settings; saved with the proj
 
 A built-in **MCP server** (over HTTP, loopback `127.0.0.1` only) lets an AI (Claude Desktop
 or Claude Code) write music directly in the open Nota project. Enable it in Settings →
-AI control (MCP); it is off by default. Every edit goes through undo and
-appears in the UI immediately.
+AI control (MCP). It is off by default.
+
+The AI Studio fork exposes 375 operations in the unrestricted catalog. Tools can
+read the editor selection and track graph, compare project snapshots, edit clips
+and individual notes with revision checks, and apply a previewed arrangement in one
+Undo. Realtime diagnostics include delay compensation, optional callback profiling
+and up to four memory taps. Track comparison offers a blind, level-matched A/B
+panel. Voice tools read and comp takes, edit fades and control explicitly requested
+loop recording. Transport and monitoring changes are separate from edit history.
 
 **One device interface**: four tools work on every device — a built-in audio effect, MIDI
 effect or instrument, a device inside a rack chain, and hosted plug-ins — addressed as

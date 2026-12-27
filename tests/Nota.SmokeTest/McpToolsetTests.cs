@@ -26,9 +26,9 @@ internal static class McpToolsetTests
             Task.FromResult("true");
     }
 
-    // The full tool list as clients receive it: 175,142 bytes after specs/143 part A, plus 2 % (research R9).
+    // The local fork adds 36 named operations. Measured full catalog 204,420 bytes, plus 2% (research R9).
     // Raise it only on purpose: every byte is context each client pays for on every connect.
-    internal const int ToolListBudgetBytes = 178_645;
+    internal const int ToolListBudgetBytes = 208_508;
 
     public static IEnumerable<(bool, string)> Run()
     {

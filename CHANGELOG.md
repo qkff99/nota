@@ -24,6 +24,8 @@ Entry categories: `Added`, `Changed`, `Fixed`, `Removed`.
 
 ### Added
 
+- **AI Studio local fork**. Added live selection, clip and note editing, arrangement batches, change comparisons, A/B listening, signal taps, latency and callback reports, routing and vocal take controls to MCP. Kept hosted editors processing on silent grouped paths.
+
 - **On-screen controller** (#1483). A MIDI controller on the screen, for playing and shaping sound
   without hardware: the piano-keys button in the toolbar, View → Controller or the command palette
   shows it under the other panels, or in a window of its own.
