@@ -6613,6 +6613,18 @@
     "graphics.fallback.title": "Graphics reset",
     "graphics.fallback.body": "Nota didn't open its window the last time it started with {0}, so it started with automatic graphics and set them back to Automatic.",
     "graphics.fallback.open": "Open Graphics settings",
-    "graphics.fallback.ok": "OK"
+    "graphics.fallback.ok": "OK",
+    "main.convert.auto_model": "Auto ({0})",
+    "main.convert.basic_pitch": "Basic Pitch",
+    "main.convert.basic_pitch_cpu": "Basic Pitch (CPU)",
+    "main.convert.converted_groups": "Converted {0}: {1} notes / {2} tracks ({3}) · {4} · {5}",
+    "main.convert.harmony": "harmony",
+    "main.convert.melody": "melody",
+    "main.convert.midi_folder": "MIDI ({0})",
+    "main.convert.model_menu": "Model: {0}",
+    "main.convert.model_missing": "missing",
+    "main.convert.model_selected": "Convert to MIDI model: {0}",
+    "main.convert.muscriptor": "MuScriptor {0}",
+    "main.convert.muscriptor_vulkan": "MuScriptor {0} (Vulkan)"
   }
 }

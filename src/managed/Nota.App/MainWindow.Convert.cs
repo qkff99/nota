@@ -222,15 +222,16 @@ public partial class MainWindow
     {
         var installed = Ai.InstalledMuscriptorModels;
         if (_transcribeEngine == "basic-pitch" || (_transcribeEngine == "auto" && installed.Length == 0))
-            return "Basic Pitch (CPU)";
-        string size = _transcribeModel != "auto" && installed.Contains(_transcribeModel) ? _transcribeModel : installed.FirstOrDefault() ?? "missing";
-        return $"MuScriptor {size} (Vulkan)";
+            return Loc.T("main.convert.basic_pitch_cpu");
+        string size = _transcribeModel != "auto" && installed.Contains(_transcribeModel)
+            ? _transcribeModel : installed.FirstOrDefault() ?? Loc.T("main.convert.model_missing");
+        return Loc.F("main.convert.muscriptor_vulkan", size);
     }
 
     private Avalonia.Controls.Control BuildTranscribeModelMenu()
     {
         var installed = Ai.InstalledMuscriptorModels;
-        var menu = MenuKit.Item($"Model: {ActiveTranscribeLabel()}");
+        var menu = MenuKit.Item(Loc.F("main.convert.model_menu", ActiveTranscribeLabel()));
         void AddChoice(string label, string engine, string model)
         {
             bool active = _transcribeEngine == engine && _transcribeModel == model;
@@ -238,14 +239,14 @@ public partial class MainWindow
             {
                 _transcribeEngine = engine;
                 _transcribeModel = model;
-                Status($"Convert to MIDI model: {ActiveTranscribeLabel()}");
+                Status(Loc.F("main.convert.model_selected", ActiveTranscribeLabel()));
             }));
         }
-        var autoTarget = installed.Length > 0 ? $"MuScriptor {installed[0]}" : "Basic Pitch";
-        AddChoice($"Auto ({autoTarget})", "auto", "auto");
+        var autoTarget = installed.Length > 0 ? Loc.F("main.convert.muscriptor", installed[0]) : Loc.T("main.convert.basic_pitch");
+        AddChoice(Loc.F("main.convert.auto_model", autoTarget), "auto", "auto");
         foreach (var size in installed)
-            AddChoice($"MuScriptor {size} (Vulkan)", "muscriptor", size);
-        AddChoice("Basic Pitch (CPU)", "basic-pitch", "auto");
+            AddChoice(Loc.F("main.convert.muscriptor_vulkan", size), "muscriptor", size);
+        AddChoice(Loc.T("main.convert.basic_pitch_cpu"), "basic-pitch", "auto");
         return menu;
     }
 
@@ -254,7 +255,7 @@ public partial class MainWindow
     // When Harmony detects multiple MuScriptor instrument groups, creates one MIDI track per group inside a folder.
     private async Task ConvertWithModelAsync(float[] mono, double sr, double startBeat, double clipBeats, bool melody, IProgress<ProgressReport> prog)
     {
-        string what = melody ? "melody" : "harmony";
+        string what = melody ? Loc.T("main.convert.melody") : Loc.T("main.convert.harmony");
         string label = ActiveTranscribeLabel();
         prog.Report(ProgressReport.At(0, $"{Loc.T("main.convert.listening_for_notes")} ({label})"));
         var p = new Progress<double>(f => prog.Report(ProgressReport.At(f, $"{Loc.T("main.convert.listening_for_notes")} ({label})")));
@@ -290,9 +291,9 @@ public partial class MainWindow
             }
             if (ids.Count == 0) { Status($"{Loc.F("main.convert.no_found", what)} ({run.Model} · {run.Device})"); return; }
             var folder = ids.Count > 1 ? Engine.Tracks.Group(ids.ToArray()) : null;
-            if (folder is not null) folder.Name = $"MIDI ({run.Model.Replace(".gguf", "")})";
+            if (folder is not null) folder.Name = Loc.F("main.convert.midi_folder", run.Model.Replace(".gguf", ""));
             Timeline.Refresh(); Timeline.Select(ids[0], firstClip); ShowDevices(ids[0]); _session?.Refresh();
-            Status($"Converted {what}: {total} notes / {ids.Count} tracks ({string.Join(", ", summary)}) · {run.Model} · {run.Device}");
+            Status(Loc.F("main.convert.converted_groups", what, total, ids.Count, string.Join(", ", summary), run.Model, run.Device));
             return;
         }
 
