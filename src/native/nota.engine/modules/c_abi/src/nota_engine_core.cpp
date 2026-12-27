@@ -37,6 +37,24 @@ constexpr size_t kStackBufferLimit = 64;
 } // namespace
 
 extern "C" {
+float nota_probe_monitor_gain(NotaEngine* engine, int32_t track, int32_t write, float value) {
+    return engine ? nota::c_abi::eng(engine).diagnostics().monitorGain(track, write, value) : -1.f;
+}
+
+int32_t nota_probe_configure(NotaEngine* e, const int32_t* taps, int32_t count, double seconds, int32_t profile) {
+    try {
+        return e && nota::c_abi::eng(e).diagnostics().configureProbe(taps, count, seconds, profile != 0) ? 1 : 0;
+    } catch (...) { return 0; }
+}
+int32_t nota_probe_row(const NotaEngine* e, int32_t kind, int32_t track, int32_t index, double* row) {
+    if (!e || !row) return 0;
+    std::fill_n(row, 8, 0.0);
+    return nota::c_abi::ceng(e).diagnostics().probeRow(kind, track, index, row) ? 1 : 0;
+}
+int32_t nota_probe_read(const NotaEngine* e, int32_t slot, float* stereo, int32_t frames, double* stamps) {
+    if (!e || !stereo || !stamps) return 0;
+    return nota::c_abi::ceng(e).diagnostics().readProbe(slot, stereo, frames, stamps);
+}
 
 const char* nota_engine_version(void) {
     return nota::Engine::version();

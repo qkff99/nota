@@ -394,6 +394,7 @@ void EngineRuntime::publishTrackTapRings(int32_t frames) {
 // advance in the serial pre-pass, never here.
 bool EngineRuntime::renderLeafDry(Track& t, float* dst, const LeafWork& w, Graph* g, int32_t frames, double blockStart,
     double spb, bool playing, const TransportInfo& ti, [[maybe_unused]] bool arrangementActive, size_t trackIdx) {
+    RenderProbe::ScopedTimer source(probe_, t.id(), -1);
     // The activity probe runs for a moment after a UI request: an ordinary block never touches its
     // thread-local stamp (perf gate).
     std::optional<RoutingOutputScope> outputScope;

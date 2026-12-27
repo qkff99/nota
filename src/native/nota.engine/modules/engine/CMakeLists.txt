@@ -112,6 +112,8 @@ set(NOTA_ENGINE_SOURCES
     src/routing/EngineRouting.cpp
 
     src/api/EngineCoreApi.cpp
+    src/api/RenderProbeApi.cpp
+    src/render/RenderProbe.h
     src/api/TrackAndClipApi.cpp
     src/api/ClipAndAutomationApi.cpp
     src/api/DeviceChainApi.cpp

@@ -304,6 +304,7 @@ void RenderGraphExecutor::reduceLeavesAndMeterInputs(MixContext& ctx, const int3
                 simd_audio::addStereoScaled(
                     eng.routeBusPreNext_[static_cast<size_t>(preSlot)].data(), pre, 1.0f, 1.0f, ctx.frames);
         }
+        if (eng.probe_ && !drySilent) eng.probe_->write(t.id(), RenderProbe::PreFx, pre, ctx.frames);
         if (!parallelDsp && hasFxOrPdc) {
             const bool allowSub = (ctx.offline || (eng.rtParallel_ && !ctx.soloInline)) && eng.pool_->workerCount() > 0;
             const dsp::RenderExecutor::ScopedHost execScope(&ctx.execHost, allowSub);
@@ -341,6 +342,7 @@ void RenderGraphExecutor::reduceLeavesAndMeterInputs(MixContext& ctx, const int3
             eng.freezeCursor_ = c;
         }
 
+        if (eng.probe_ && !postSilent) eng.probe_->write(t.id(), RenderProbe::PostFx, post, ctx.frames);
         if (w.cue && !postSilent) simd_audio::addStereoScaled(eng.cueSeg_, post, 1.0f, 1.0f, ctx.frames);
         if (w.cueOnly || (postSilent && !w.tapRec)) {
             t.setMeter(0, 0, 0, 0);
@@ -356,8 +358,16 @@ void RenderGraphExecutor::reduceLeavesAndMeterInputs(MixContext& ctx, const int3
         BusAccumResult acc;
         const bool automated = renderMixerAutomation(t, ctx.automationClock, post, eng.mixTmp_.data(), ctx.frames,
             {vol, pan, eng.panLawTo_, eng.panLawFrom_, eng.panLawPos_, ctx.panLawStep});
-        if (automated || !ps.cross) {
-            if (!automated) simd_audio::scaleStereo(eng.mixTmp_.data(), post, ps.to.ll, ps.to.rr, ctx.frames);
+        const bool monitor = !ctx.offline && (t.liveHeld->monitorNow != 1.f ||
+                                                 t.liveHeld->monitorGain.load(std::memory_order_relaxed) != 1.f);
+        if (automated || !ps.cross || monitor) {
+            if (!automated) {
+                if (!ps.cross) simd_audio::scaleStereo(eng.mixTmp_.data(), post, ps.to.ll, ps.to.rr, ctx.frames);
+                else
+                    for (int32_t i = 0; i < ctx.frames; ++i)
+                        ps.apply(i, post[2 * i], post[2 * i + 1], eng.mixTmp_[2 * i], eng.mixTmp_[2 * i + 1]);
+            }
+            if (monitor) t.liveHeld->trimMonitor(eng.mixTmp_.data(), ctx.frames, ctx.sr);
             const float* m = eng.mixTmp_.data();
             if (route && !w.postTapMuted) simd_audio::addStereoScaled(route, m, 1.0f, 1.0f, ctx.frames);
             if (w.toMix) {
@@ -373,6 +383,10 @@ void RenderGraphExecutor::reduceLeavesAndMeterInputs(MixContext& ctx, const int3
             for (int32_t i = 0; i < ctx.frames; ++i) {
                 float l, r;
                 ps.apply(i, post[i * 2], post[i * 2 + 1], l, r);
+                if (eng.probe_) {
+                    eng.mixTmp_[i * 2] = l;
+                    eng.mixTmp_[i * 2 + 1] = r;
+                }
                 if (w.tapRec && !eng.internalQueue_.push(InputFrame{l, r})) ++acc.recDropped;
                 if (route && !w.postTapMuted) {
                     route[i * 2] += l;
@@ -394,6 +408,7 @@ void RenderGraphExecutor::reduceLeavesAndMeterInputs(MixContext& ctx, const int3
                 acc.sLR += static_cast<double>(l) * r;
             }
         }
+        if (eng.probe_ && w.toMix) eng.probe_->write(t.id(), RenderProbe::PostFader, eng.mixTmp_.data(), ctx.frames);
         if (acc.recDropped) eng.inputDroppedFrames_.fetch_add(acc.recDropped, std::memory_order_relaxed);
         if (!w.toMix) {
             t.setMeter(0, 0, 0, 0);
@@ -604,7 +619,14 @@ void RenderGraphExecutor::runGroupWaves(MixContext& ctx) {
                 if (!renderMixerAutomation(t, ctx.automationClock, buf, eng.mixTmp_.data(), ctx.frames,
                         {vol, pan, eng.panLawTo_, eng.panLawFrom_, eng.panLawPos_, ctx.panLawStep}))
                     simd_audio::scaleStereo(eng.mixTmp_.data(), buf, gl, gr, ctx.frames);
+                if (!ctx.offline) t.liveHeld->trimMonitor(eng.mixTmp_.data(), ctx.frames, ctx.sr);
                 const float* m = eng.mixTmp_.data();
+                if (eng.probe_ && !cueFeedOnly) {
+                    eng.probe_->write(
+                        t.id(), RenderProbe::PreFx, eng.groupBus_[static_cast<size_t>(gi)].data(), ctx.frames);
+                    eng.probe_->write(t.id(), RenderProbe::PostFx, buf, ctx.frames);
+                    eng.probe_->write(t.id(), RenderProbe::PostFader, m, ctx.frames);
+                }
                 simd_audio::addStereoScaled(dest, m, 1.0f, 1.0f, ctx.frames);
                 if (route) simd_audio::addStereoScaled(route, m, 1.0f, 1.0f, ctx.frames);
                 const BusAccumResult acc = scanPannedMetrics(m, ctx.frames, tapRec, eng.internalQueue_, false);
@@ -735,8 +757,16 @@ void RenderGraphExecutor::runReturnWaves(MixContext& ctx) {
             BusAccumResult acc;
             const bool automated = renderMixerAutomation(t, ctx.automationClock, buf, eng.mixTmp_.data(), ctx.frames,
                 {vol, pan, eng.panLawTo_, eng.panLawFrom_, eng.panLawPos_, ctx.panLawStep});
-            if (automated || !ps.cross) {
-                if (!automated) simd_audio::scaleStereo(eng.mixTmp_.data(), buf, ps.to.ll, ps.to.rr, ctx.frames);
+            const bool monitor = !ctx.offline && (t.liveHeld->monitorNow != 1.f ||
+                                                     t.liveHeld->monitorGain.load(std::memory_order_relaxed) != 1.f);
+            if (automated || !ps.cross || monitor) {
+                if (!automated) {
+                    if (!ps.cross) simd_audio::scaleStereo(eng.mixTmp_.data(), buf, ps.to.ll, ps.to.rr, ctx.frames);
+                    else
+                        for (int32_t i = 0; i < ctx.frames; ++i)
+                            ps.apply(i, buf[2 * i], buf[2 * i + 1], eng.mixTmp_[2 * i], eng.mixTmp_[2 * i + 1]);
+                }
+                if (monitor) t.liveHeld->trimMonitor(eng.mixTmp_.data(), ctx.frames, ctx.sr);
                 const float* m = eng.mixTmp_.data();
                 simd_audio::addStereoScaled(ctx.out, m, 1.0f, 1.0f, ctx.frames);
                 if (route) simd_audio::addStereoScaled(route, m, 1.0f, 1.0f, ctx.frames);
@@ -745,6 +775,10 @@ void RenderGraphExecutor::runReturnWaves(MixContext& ctx) {
                 for (int32_t i = 0; i < ctx.frames; ++i) {
                     float l, r;
                     ps.apply(i, buf[i * 2], buf[i * 2 + 1], l, r);
+                    if (eng.probe_) {
+                        eng.mixTmp_[i * 2] = l;
+                        eng.mixTmp_[i * 2 + 1] = r;
+                    }
                     ctx.out[i * 2] += l;
                     ctx.out[i * 2 + 1] += r;
                     if (tapRec && !eng.internalQueue_.push(InputFrame{l, r})) ++acc.recDropped;
@@ -760,6 +794,12 @@ void RenderGraphExecutor::runReturnWaves(MixContext& ctx) {
                 }
             }
             if (acc.recDropped) eng.inputDroppedFrames_.fetch_add(acc.recDropped, std::memory_order_relaxed);
+            if (eng.probe_) {
+                eng.probe_->write(
+                    t.id(), RenderProbe::PreFx, eng.returnBus_[static_cast<size_t>(bus)].data(), ctx.frames);
+                eng.probe_->write(t.id(), RenderProbe::PostFx, buf, ctx.frames);
+                eng.probe_->write(t.id(), RenderProbe::PostFader, eng.mixTmp_.data(), ctx.frames);
+            }
             t.stereoFold(acc.sqL, acc.sqR, acc.sLR, ctx.frames, ctx.stereoA);
             t.setMeter(acc.peakL, acc.peakR, render_detail::rmsFromSquareSum(acc.sqL, ctx.frames),
                 render_detail::rmsFromSquareSum(acc.sqR, ctx.frames));

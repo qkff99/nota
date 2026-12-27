@@ -367,6 +367,18 @@ class Track {
     // Shared by every version of the track (edits, undo) and with no other track, so it
     // follows the track whatever happens to its instrument. Audio thread only.
     struct LiveHeld {
+        std::atomic<float> monitorGain{1.0f};
+        float monitorNow = 1.0f; // device callback only. Audition never changes automation or saved levels.
+        void trimMonitor(float* data, int32_t frames, double sampleRate) noexcept {
+            const float target = monitorGain.load(std::memory_order_relaxed);
+            if (target == 1.0f && monitorNow == 1.0f) return;
+            const float step = 1.f / static_cast<float>(std::max(1., sampleRate * .005));
+            for (int i = 0; i < frames; ++i) {
+                monitorNow += std::clamp(target - monitorNow, -step, step);
+                data[2 * i] *= monitorNow;
+                data[2 * i + 1] *= monitorNow;
+            }
+        }
         RoutingInputActivity routingInputActivity; // shared telemetry for the track boundary
         MidiFanIn fanIn;
         MidiFanIn captureFanIn; // input capture is independent of instrument voices/mute/bypass

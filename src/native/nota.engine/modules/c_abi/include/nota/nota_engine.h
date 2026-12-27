@@ -746,6 +746,21 @@ NOTA_API int32_t nota_track_reenable_automation_lane(NotaEngine* engine, int32_t
  * Smoothed real-time render load, 0..1 (render time / audio block budget).
  * 0 when no live device is running. */
 NOTA_API float nota_engine_cpu_load(const NotaEngine* engine);
+/* Temporary device-only post-fader trim for A/B, 0..1. 0 for write leaves it unchanged. */
+NOTA_API float nota_probe_monitor_gain(NotaEngine* engine, int32_t track, int32_t write, float value);
+
+/* Live tap recorder, control thread only. Configure up to four triples:
+ * track ID, stage (0 pre FX, 1 post FX, 2 post fader, 3/4 before/after insert), insert index or -1.
+ * A zero count and no profile releases the recorder. Returns 1 on success. */
+NOTA_API int32_t nota_probe_configure(
+    NotaEngine* engine, const int32_t* triples, int32_t count, double seconds, int32_t profile);
+/* Eight doubles per row. Kinds: 0 status, 1 tap(index), 2 callback, 3 cost(track,index),
+ * 4 xrun(index, newest first), 5 latency(track), 6 edge(track,index), 7 device latency(track,index).
+ * Timing rows: last, peak and cumulative microseconds, block count. 1 present / 0 absent. */
+NOTA_API int32_t nota_probe_row(const NotaEngine* engine, int32_t kind, int32_t track, int32_t index, double* row);
+/* Returns number of interleaved stereo frames read, 0 if unavailable, -1 if overrun.
+ * stamps[4] = first beat, last beat, first frame counter, sample rate. */
+NOTA_API int32_t nota_probe_read(const NotaEngine* engine, int32_t slot, float* stereo, int32_t frames, double* stamps);
 
 /* Controls per-device CPU telemetry on the audio thread (NotaTelemetryMode).
  * Safe to call while running; updates are lock-free (AR-6). */

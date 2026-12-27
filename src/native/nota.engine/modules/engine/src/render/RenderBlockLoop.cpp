@@ -145,8 +145,15 @@ void EngineRuntime::render(float* out, float* cue, int32_t numFrames) {
             std::memory_order_relaxed);
         midiClock_.serial.fetch_add(1, std::memory_order_release);
     }
+    probe_ = probes.begin(numFrames, transport_.sampleRate());
     processBlock(out, cue, numFrames);
     const auto t1 = std::chrono::steady_clock::now();
+    if (probe_) {
+        probe_->finish(numFrames, xrunCount(), transport_.positionBeats(),
+            static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count()));
+        probe_ = nullptr;
+        probes.end();
+    }
     // The transport's rate, as mixGraph sizes by (a device-block render in tests has no device).
     if (phaseNs_ > 0.0 && numFrames > 0 && transport_.sampleRate() > 0.0)
         adjustPoolSizing(static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count()),
@@ -355,6 +362,7 @@ void EngineRuntime::processMasterChain(Graph& g, float* out, int32_t numFrames, 
         const int32_t n = std::min({numFrames - off, kMaxBlock, pieceEnd - off});
         const bool snap = an.jump && off == an.off; // first chunk after a seek / start / wrap
         const double s0 = an.samples + (an.rolling ? off - an.off : 0);
+        if (probe_) probe_->offset(off);
         processMasterPiece(g, out + off * 2, n, spb, s0, an.rolling, snap);
         off += n;
     }
@@ -615,6 +623,8 @@ void EngineRuntime::processBlock(float* out, float* cue, int32_t numFrames) {
                 masterSegments = 0;
             }
         }
+        if (probe_)
+            probe_->timeline(done, seg, transport_.positionBeats(), playing && localSpb > 0 ? 1.0 / localSpb : 0.0);
         if (g && sr > 0.0) mixGraph(g, out + done * 2, seg, musicalStart, segStart, playing, localSpb);
         if (g && g->hasCvLinks) cvFramesRemaining_ -= seg;
         masterCvCapture_ = nullptr;
@@ -677,6 +687,10 @@ void EngineRuntime::processBlock(float* out, float* cue, int32_t numFrames) {
     publishHeldSnapshot(captureNow_); // live + routed capture for this block done (#56)
 
     renderTone(out, numFrames);
+    if (probe_) {
+        probe_->offset(0);
+        probe_->write(kMasterTrackId, RenderProbe::PreFx, out, numFrames);
+    }
 
     // Master effect chain (post-mix, pre-fader) and master pan (specs/099): run the whole mix
     // through the master track's devices, then the pan stage, in kMaxBlock chunks so each
@@ -705,6 +719,7 @@ void EngineRuntime::processBlock(float* out, float* cue, int32_t numFrames) {
                 masterMidiKeys_ = masterTimeline->midi.data() + i * midiKeyCount;
                 masterMidiEvents_ = masterTimeline->midiEvents.data();
             }
+            if (probe_) probe_->offset(segment.off);
             processMasterPiece(
                 *g, out + segment.off * 2, end - segment.off, spb, segment.samples, segment.rolling, segment.jump);
         }
@@ -713,6 +728,8 @@ void EngineRuntime::processBlock(float* out, float* cue, int32_t numFrames) {
         masterMidiEvents_ = nullptr;
     } else if (!masterWire)
         processMasterChain(*g, out, numFrames, spb, nAnchors);
+    else if (probe_)
+        probe_->write(kMasterTrackId, RenderProbe::PostFx, out, numFrames);
 
     float mv = renderMasterVolume ? 1.0f : masterVolume_.load(std::memory_order_relaxed);
     // Audition voice (M7-4a, #1226): after the master devices, pan and fader, so a preview
@@ -744,6 +761,10 @@ void EngineRuntime::processBlock(float* out, float* cue, int32_t numFrames) {
         msqL += l * static_cast<double>(l);
         msqR += r * static_cast<double>(r);
         msLR += l * static_cast<double>(r);
+    }
+    if (probe_) {
+        probe_->offset(0);
+        probe_->write(kMasterTrackId, RenderProbe::PostFader, out, numFrames);
     }
     render_detail::stereoFold(masterStereoL_, masterStereoR_, masterStereoLR_, msqL, msqR, msLR, numFrames,
         cachedStereoBlockStep(numFrames, transport_.sampleRate()));
@@ -871,9 +892,13 @@ void EngineRuntime::processMasterPiece(
     std::optional<RenderParameterAutomation> automation;
     if (rolling && spb > 0.0 && lanes && !master.devices.empty()) automation.emplace(&g, master, clock);
     const auto* automationContext = automation ? automation->context() : nullptr;
+    int32_t insert = -1;
     for (auto& d : master.devices) {
+        ++insert;
         if (!d) continue;
+        if (probe_) probe_->write(kMasterTrackId, RenderProbe::BeforeInsert, out, n, insert);
         if (d->bypassed()) {
+            if (probe_) probe_->write(kMasterTrackId, RenderProbe::AfterInsert, out, n, insert);
             if (keyActivityBlock_) RoutingOutputScope::audio(d->outputActivity, out, n);
             continue;
         }
@@ -883,6 +908,7 @@ void EngineRuntime::processMasterPiece(
             d->markHasSavedKeys();
             rack->forEachChildDevice([&](Device& child) { feedMasterKey(g, child, n); });
         }
+        RenderProbe::ScopedTimer timer(probe_, kMasterTrackId, insert);
         if (automationContext) {
             d->setTransportInfo(transport_.transportInfo(s0));
             d->processWithAutomation(out, n, *automationContext, 0);
@@ -890,8 +916,10 @@ void EngineRuntime::processMasterPiece(
             d->process(out, n);
         }
         if (d->hasSavedKeys()) d->clearSavedKeys();
+        if (probe_) probe_->write(kMasterTrackId, RenderProbe::AfterInsert, out, n, insert);
         if (keyActivityBlock_) RoutingOutputScope::audio(d->outputActivity, out, n);
     }
+    if (probe_) probe_->write(kMasterTrackId, RenderProbe::PostFx, out, n);
     if (panLane) {
         masterPanSnap(renderMasterPanLane(out, n, *panLane, clock, g.panLaw), g.panLaw);
     } else {

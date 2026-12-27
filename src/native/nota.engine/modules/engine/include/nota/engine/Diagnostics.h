@@ -53,6 +53,10 @@ class NOTA_ENGINE_CORE_API Engine::Diagnostics {
     void notifyXrun();
     int32_t xrunCount() const;
     float cpuLoad() const;
+    float monitorGain(int32_t track, int32_t write, float value) const;
+    bool configureProbe(const int32_t* taps, int32_t count, double seconds, bool profile);
+    bool probeRow(int32_t kind, int32_t track, int32_t index, double* row) const;
+    int32_t readProbe(int32_t slot, float* stereo, int32_t frames, double* stamps) const;
 
     void setTelemetryMode(dsp::TelemetryMode mode);
     dsp::TelemetryMode telemetryMode() const;

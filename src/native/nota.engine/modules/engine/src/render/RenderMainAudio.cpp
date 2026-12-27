@@ -593,9 +593,15 @@ void EngineRuntime::mixMainAudio(
                                     ps.apply(f, post[f * 2], post[f * 2 + 1], mixTmp_[f * 2], mixTmp_[f * 2 + 1]);
                         }
                     }
+                    if (!offline) t.liveHeld->trimMonitor(mixTmp_.data(), frames, srLaw);
                     if (routeSlot >= 0 && !tapMuted && !cueOnly)
                         simd_audio::addStereoScaled(
                             routeBusNext_[routeSlot].data(), mixTmp_.data(), 1.0f, 1.0f, frames);
+                    if (probe_ && !tapMuted) {
+                        probe_->write(t.id(), RenderProbe::PreFx, pre, frames);
+                        probe_->write(t.id(), RenderProbe::PostFx, post, frames);
+                        if (toMix) probe_->write(t.id(), RenderProbe::PostFader, mixTmp_.data(), frames);
+                    }
                     const bool tapRec = recSrc > 0 && t.id() == recSrc && !tapMuted && !cueOnly;
                     int64_t dropped = 0;
                     if (tapRec)

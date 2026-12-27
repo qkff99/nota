@@ -837,6 +837,7 @@ void EngineRuntime::republishWithTrack(int32_t trackId, std::shared_ptr<Track> n
 }
 
 void EngineRuntime::reset() {
+    probes.replace(nullptr);
     // Stop playback/recording first so the audio thread reads nothing stale.
     transportStop();
     clips().resetWarpCursor(); // abandon any in-flight warp-cache build (its clip pointer is about to dangle)

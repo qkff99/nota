@@ -15,6 +15,7 @@
 #include "core/AudioThreadPool.h"
 #include "recording/CaptureRing.h"
 #include "render/RenderBusState.h"
+#include "render/RenderProbe.h"
 #include "session/SessionPass.h"
 #include "model/EngineTypes.h"
 #include "model/Graph.h"
@@ -104,6 +105,9 @@ class EngineRuntime {
     // --- xrun / dropout telemetry (M7-8) ---
     void notifyXrun() { xruns_.fetch_add(1, std::memory_order_relaxed); }
     int32_t xrunCount() const { return xruns_.load(std::memory_order_relaxed); }
+    ProbeHost probes;
+    const Graph& probeGraph() const noexcept { return *authoring_; }
+    double probeSampleRate() const noexcept { return io_.isRunning() ? io_.sampleRate() : transport_.sampleRate(); }
     bool graphRetireSelfTest(); // device-free: a replaced graph is freed two renders later
 
     // --- DSP load (Phase 11): RT render time / block budget, smoothed 0..1 ---
@@ -798,6 +802,7 @@ class EngineRuntime {
     void adjustPoolSizing(double totalNs, double periodNs);
     int64_t leafPeakNs_ = 0;
     bool deviceBlock_ = false;
+    RenderProbe* probe_ = nullptr; // live callback and its synchronized render workers only
     bool rtParallel_ = false;
     double rtParallelLeftNs_ = 0;
     double rtProbeLeftNs_ = 0;

@@ -95,6 +95,8 @@ void RenderGraphExecutor::runLeafDeviceList(EngineRuntime& eng, Graph* g, Track&
     }
     const auto* automationContext = automation ? automation->context() : nullptr;
     const int32_t nd = static_cast<int32_t>(t.devices.size());
+    // The hybrid look-ahead thread uses overridePlanar and must not access the device callback's probe.
+    RenderProbe* probe = overridePlanar ? nullptr : eng.probe_;
     dsp::PlanarStereoBuffer* planar = nullptr;
     if (overridePlanar && overridePlanar->readyFor(frames)) {
         planar = overridePlanar;
@@ -107,6 +109,10 @@ void RenderGraphExecutor::runLeafDeviceList(EngineRuntime& eng, Graph* g, Track&
         auto& d = t.devices[static_cast<size_t>(i)];
         if (!d) continue;
         if (d->bypassed()) {
+            if (probe) {
+                probe->write(t.id(), RenderProbe::BeforeInsert, buf, frames, i);
+                probe->write(t.id(), RenderProbe::AfterInsert, buf, frames, i);
+            }
             if (eng.keyActivityBlock_) RoutingOutputScope::audio(d->outputActivity, buf, frames);
             continue;
         }
@@ -126,7 +132,11 @@ void RenderGraphExecutor::runLeafDeviceList(EngineRuntime& eng, Graph* g, Track&
                 for (int32_t k = i; k < end; ++k) {
                     auto& dk = t.devices[static_cast<size_t>(k)];
                     if (!dk) continue;
+                    if (probe)
+                        probe->write(t.id(), RenderProbe::BeforeInsert, planar->left(), frames, k, planar->right());
                     if (dk->bypassed()) {
+                        if (probe)
+                            probe->write(t.id(), RenderProbe::AfterInsert, planar->left(), frames, k, planar->right());
                         if (eng.keyActivityBlock_)
                             RoutingOutputScope::planar(dk->outputActivity, planar->left(), planar->right(), frames);
                         continue;
@@ -134,9 +144,14 @@ void RenderGraphExecutor::runLeafDeviceList(EngineRuntime& eng, Graph* g, Track&
                     eng.feedDeviceKey(g, *dk, t.id(), frames, overridePlanar == nullptr);
                     if (spb > 0.0) dk->setTransport(blockStart / spb, spb, playing);
                     dk->setTransportInfo(ti);
-                    if (automationContext) dk->processPlanarWithAutomation(span, frames, *automationContext, 0);
-                    else
-                        dk->processPlanar(span, frames);
+                    {
+                        RenderProbe::ScopedTimer timer(probe, t.id(), k);
+                        if (automationContext) dk->processPlanarWithAutomation(span, frames, *automationContext, 0);
+                        else
+                            dk->processPlanar(span, frames);
+                    }
+                    if (probe)
+                        probe->write(t.id(), RenderProbe::AfterInsert, planar->left(), frames, k, planar->right());
                     if (dk->hasSavedKeys()) dk->clearSavedKeys();
                     if (eng.keyActivityBlock_)
                         RoutingOutputScope::planar(dk->outputActivity, planar->left(), planar->right(), frames);
@@ -150,9 +165,14 @@ void RenderGraphExecutor::runLeafDeviceList(EngineRuntime& eng, Graph* g, Track&
         eng.feedDeviceKey(g, *d, t.id(), frames, overridePlanar == nullptr);
         if (spb > 0.0) d->setTransport(blockStart / spb, spb, playing);
         d->setTransportInfo(ti);
-        if (automationContext) d->processWithAutomation(buf, frames, *automationContext, 0);
-        else
-            d->process(buf, frames);
+        if (probe) probe->write(t.id(), RenderProbe::BeforeInsert, buf, frames, i);
+        {
+            RenderProbe::ScopedTimer timer(probe, t.id(), i);
+            if (automationContext) d->processWithAutomation(buf, frames, *automationContext, 0);
+            else
+                d->process(buf, frames);
+        }
+        if (probe) probe->write(t.id(), RenderProbe::AfterInsert, buf, frames, i);
         if (d->hasSavedKeys()) d->clearSavedKeys();
         if (eng.keyActivityBlock_) RoutingOutputScope::audio(d->outputActivity, buf, frames);
     }
@@ -697,7 +717,7 @@ void RenderGraphExecutor::prepareHybridLeaves(EngineRuntime& eng, Graph* g, int3
         }
         const bool incoming = g->mainAudio && g->mainAudio->nodes[li].incoming && !w.frozenActive;
         const bool capturingPath = g->mainAudio && eng.rs_->mainCapture[li];
-        if (canAnt && !incoming && !capturingPath &&
+        if (canAnt && !incoming && !capturingPath && !(eng.probe_ && eng.probe_->wants(tr->id())) &&
             eng.hybrid_->isTrackAnticipativeEligible(
                 *g, *w.t, captureTrack, recordSource, w.keyNeeds, feedsKey || feedsMidiKey)) {
             w.hybridEligible = true;
