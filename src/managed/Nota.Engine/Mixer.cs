@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Nota DAW Team and contributors. See AUTHORS and LICENSES/.
 
 using System.Buffers;
+using System.Collections.Generic;
 using Nota.Engine.Interop;
 
 namespace Nota.Engine;
@@ -98,6 +99,29 @@ public sealed class Mixer
     /// <summary>Whether the engine is still live and owns this project generation.</summary>
     public bool IsCurrentProject(long generation) => !_engine.IsDisposed && ProjectGeneration == generation;
 
+    // Control-thread only. A gesture might come from UI, controller or a tool.
+    private long _gestureProject;
+    private MixGestureTarget? _lastGesture;
+    public MixGestureTarget? LastGesture => IsCurrentProject(_gestureProject) ? _lastGesture : null;
+
+    // The native editor touch is a one-shot flag. Keep the latest value available
+    // to the existing Learn consumer even when an inspector polls first.
+    private readonly Dictionary<(int Track, long Device, bool Instrument), int> _touches = new();
+    private long _touchProject;
+    internal int EditorTouch(int track, long device, bool instrument, int current, bool consume)
+    {
+        if (_touchProject != ProjectGeneration)
+        {
+            _touches.Clear();
+            _touchProject = ProjectGeneration;
+        }
+        var key = (track, device, instrument);
+        if (current >= 0) _touches[key] = current;
+        if (!_touches.TryGetValue(key, out int index)) return -1;
+        if (consume) _touches.Remove(key);
+        return index;
+    }
+
     /// <summary>Capture the target's value for undo, or return 0 if it cannot be edited.</summary>
     public int BeginMixGesture(MixGestureTarget target)
     {
@@ -131,7 +155,15 @@ public sealed class Mixer
                 };
             }
             fixed (NativeMixTarget* pointer = native)
-                return NativeMethods.MixGestureBegin(handle, pointer, native.Length);
+            {
+                int gesture = NativeMethods.MixGestureBegin(handle, pointer, native.Length);
+                if (gesture != 0 && targets.Length == 1)
+                {
+                    _gestureProject = ProjectGeneration;
+                    _lastGesture = targets[0];
+                }
+                return gesture;
+            }
         }
         finally
         {

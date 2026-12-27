@@ -206,8 +206,17 @@ public sealed partial class DeviceChain
     public void SetPluginParameter(int deviceIndex, int parameterIndex, float normalized) => EngineException.Check(
         NativeMethods.PluginParamSet(Handle, _track.Id, deviceIndex, parameterIndex, normalized), nameof(SetPluginParameter));
 
-    public int GetPluginLastTouchedParameter(int deviceIndex) =>
-        NativeMethods.PluginLastTouchedParam(Handle, _track.Id, deviceIndex);
+    public int GetPluginLastTouchedParameter(int deviceIndex) => EditorTouch(deviceIndex, true);
+
+    public int PeekPluginLastTouchedParameter(int deviceIndex) => EditorTouch(deviceIndex, false);
+
+    private int EditorTouch(int deviceIndex, bool consume)
+    {
+        long identity = deviceIndex == -1 ? InstrumentId : GetAudioEffectId(deviceIndex);
+        if (identity <= 0) return consume ? NativeMethods.PluginLastTouchedParam(Handle, _track.Id, deviceIndex) : -1;
+        return _engine.Mixer.EditorTouch(_track.Id, identity, deviceIndex == -1,
+            NativeMethods.PluginLastTouchedParam(Handle, _track.Id, deviceIndex), consume);
+    }
 
     // --- MIDI effects ---
     public int GetMidiEffectKind(int index) => NativeMethods.MidiEffectKind(Handle, _track.Id, index);

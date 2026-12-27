@@ -180,6 +180,7 @@ public sealed class McpService(
         s.AddSingleton<IControllerAccess>(new ControllerAccess(controllers, applier));
         s.AddSingleton<IProjectVersionsAccess>(projectVersions);
         s.AddSingleton<ITimelineSelectionAccess>(timelineSelection);
+        s.AddSingleton<IStudioAccess>(new StudioAccessBridge(timelineSelection));
         s.AddSingleton(projectHistory);
         s.AddSingleton(models);
         s.AddSingleton(clipAi);
