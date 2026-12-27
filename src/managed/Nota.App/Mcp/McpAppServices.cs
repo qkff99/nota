@@ -112,6 +112,7 @@ public sealed class McpService(
     ISkillStore skillStore, IPluginStore pluginStore, ISampleStore sampleStore, IInstallApproval installApproval, IPluginRescan pluginRescan)
 {
     private readonly NotaMcpServer _server = new();
+    private readonly ComparisonPanel _comparison = new();
     private readonly SemaphoreSlim _serverChanges = new(1, 1);
     private bool _shuttingDown;
     private readonly object _catalogGate = new();
@@ -181,6 +182,7 @@ public sealed class McpService(
         s.AddSingleton<IProjectVersionsAccess>(projectVersions);
         s.AddSingleton<ITimelineSelectionAccess>(timelineSelection);
         s.AddSingleton<IStudioAccess>(new StudioAccessBridge(timelineSelection));
+        s.AddSingleton<Nota.Mcp.Tools.IComparisonPanel>(_comparison);
         s.AddSingleton(projectHistory);
         s.AddSingleton(models);
         s.AddSingleton(clipAi);
