@@ -229,6 +229,10 @@ void EngineRuntime::mixMainAudio(
                                 rs_->leafWork.size() >= ntracks;
         if (!parallelOk || rs_->mainReady.size() < ntracks || rs_->mainDispatch.size() < ntracks) return;
         const int32_t capTrackId = freezeCaptureTrackId_.load(std::memory_order_relaxed);
+        // Latent groups use this DAG even for otherwise default routing. Keep the
+        // same editor and Never-sleep wake rules as the flat leaf executor.
+        const bool anyOpenEditor = dsp::anyOpenPluginEditor();
+        const bool anyNeverSleep = dsp::anyNeverSleepDevice();
         if (g->mainAudio) {
             const auto& plan = *g->mainAudio;
             for (size_t i = 0; i < ntracks; ++i) {
@@ -287,7 +291,8 @@ void EngineRuntime::mixMainAudio(
             // the tracks that take it (the MIDI pre-pass), and a key still renders here.
             if (t.instrument && t.instrument->kind() == ExternalMidi::kKind)
                 static_cast<ExternalMidi&>(*t.instrument).setSilenced(!audible);
-            if (!audible && !capturing && !feeding && !keying && !cueing) {
+            const bool keepEditorAlive = !frozenActive && trackHasOpenEditor(t, anyOpenEditor);
+            if (!audible && !capturing && !feeding && !keying && !cueing && !keepEditorAlive) {
                 // Silent this block, but a playing slot keeps its place in the loop, so it is
                 // in time again when the track is unmuted (and follow actions keep counting).
                 if (sessionActive) {
@@ -317,7 +322,7 @@ void EngineRuntime::mixMainAudio(
             w.capturing = capturing;
             w.feeding = feeding;
             w.toMix = audible || capturing; // false: render only for the taps
-            w.postTapMuted = postTapMuted;
+            w.postTapMuted = postTapMuted || (keepEditorAlive && leafMute(t));
             w.monitoring = monitoring;
             w.cue = cueing;
             w.cueOnly = cueing && !audible && !capturing && !feeding && !keying;
@@ -343,6 +348,7 @@ void EngineRuntime::mixMainAudio(
             } else if (playing && arrangementActive) {
                 w.path = LeafPath::AudioClips;
             } else if ((g->mainAudio && g->mainAudio->nodes[li].incoming) ||
+                       trackRequiresActiveProcessing(t, anyOpenEditor, anyNeverSleep) ||
                        (t.tailQuiet() >= 0 && RenderGraphExecutor::hasLiveDevices(t))) {
                 w.path = LeafPath::Tail; // its effects ring out on silence (#449)
             } else {
@@ -624,7 +630,9 @@ void EngineRuntime::mixMainAudio(
                     if (!bus) {
                         if (w.path == LeafPath::Tail && !node.incoming) {
                             auto& quiet = t.tailQuiet();
-                            if (simd_audio::peakAbs(post, frames * 2) > kTailFloor) quiet = 0;
+                            if (simd_audio::peakAbs(post, frames * 2) > kTailFloor ||
+                                trackRequiresActiveProcessing(t, anyOpenEditor, anyNeverSleep))
+                                quiet = 0;
                             else
                                 quiet += frames;
                             if (quiet > 0) {
