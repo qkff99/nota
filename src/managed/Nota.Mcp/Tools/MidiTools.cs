@@ -24,11 +24,38 @@ public sealed class MidiTools(TrackCollection tracks, Transport transport, MidiI
         [property: Description("Start in beats, relative to the clip")] double Start,
         [property: Description("Length in beats")] double Length,
         [property: Description("Velocity 0..1")] float Velocity,
-        [property: Description("Articulation id in the track's articulation map, 0 = none. Keep the value get_clip_notes returned when you write a note back.")] int Articulation = 0);
+        [property: Description("Articulation id in the track's articulation map, 0 = none. Keep the value get_clip_notes returned when you write a note back.")] int Articulation = 0,
+        bool? Muted = null,
+        [property: Description("Note-relative points. Dimension 0 bend (semitones), 1 pressure or 2 slide (0..1). Preserve routing and Lilt points as returned.")] ExpressionPoint[]? Expression = null);
 
-    // The articulation travels both ways, so a get → edit → set round trip keeps it (specs/085).
-    private static MidiNote ToEngine(Note n) => new(n.Pitch, n.Start, n.Length, Math.Clamp(n.Velocity, 0f, 1f)) { ArticulationId = Math.Max(0, n.Articulation) };
-    private static Note FromEngine(MidiNote n) => new(n.Pitch, n.StartBeat, n.LengthBeats, n.Velocity, n.ArticulationId);
+    internal static Note FromEngine(MidiIo midi, MidiNote n) =>
+        new(n.Pitch, n.StartBeat, n.LengthBeats, n.Velocity, n.ArticulationId, n.IsMuted, midi.GetNoteExpression(n.ExpressionId));
+
+    internal static void Validate(Note n)
+    {
+        if (n.Pitch is < 0 or > 127 || !double.IsFinite(n.Start) || !double.IsFinite(n.Length) || n.Length <= 0 ||
+            !float.IsFinite(n.Velocity) || n.Velocity is < 0 or > 1 || n.Articulation < 0)
+            throw new ArgumentException("Invalid note pitch, time, velocity or articulation.");
+        if (n.Expression is { } points)
+            foreach (var p in points)
+                if (!float.IsFinite(p.Beat) || p.Beat < 0 || !float.IsFinite(p.Value) ||
+                    p.Dimension is < 0 or 3 or > 9 || (p.Dimension is 1 or 2 && p.Value is < 0 or > 1) ||
+                    (p.Dimension is 0 or > 4 and < 9 && Math.Abs(p.Value) > 96))
+                    throw new ArgumentException("Invalid per-note expression dimension, time or value.");
+    }
+
+    internal static MidiNote ToEngine(MidiIo midi, Note n)
+    {
+        Validate(n);
+        int id = 0;
+        if (n.Expression is { Length: > 0 } points)
+        {
+            id = midi.CreateNoteExpression(points);
+            if (id <= 0 || !midi.GetNoteExpression(id).SequenceEqual(points.OrderBy(x => x.Dimension).ThenBy(x => x.Beat)))
+                throw new ArgumentException("Engine rejected per-note expression. Check bend routing and dimensions.");
+        }
+        return new(n.Pitch, n.Start, n.Length, n.Velocity, id, n.Articulation, n.Muted ?? false);
+    }
 
     [McpServerTool(Name = "add_midi_clip"), ToolSafety(Safety.Change), Description("Add an empty MIDI clip to an instrument track at startBeat for lengthBeats. Returns the clip index.")]
     public Task<int> AddMidiClip(int trackId, double startBeat, double lengthBeats)
@@ -36,11 +63,17 @@ public sealed class MidiTools(TrackCollection tracks, Transport transport, MidiI
 
     [McpServerTool(Name = "get_clip_notes"), ToolSafety(Safety.Read), Description("Get the notes of a MIDI clip (pitch, start, length in beats, velocity).")]
     public Task<Note[]> GetClipNotes(int trackId, int clipIndex)
-        => Read(() => Array.ConvertAll((Clips(trackId)?.GetNotes(clipIndex) ?? []), FromEngine));
+        => Read(() => Array.ConvertAll((Clips(trackId)?.GetNotes(clipIndex) ?? []), n => FromEngine(midi, n)));
 
     [McpServerTool(Name = "set_clip_notes"), ToolSafety(Safety.Destroy), Description("Replace all notes in a MIDI clip with the given note list.")]
-    public Task SetClipNotes(int trackId, int clipIndex, Note[] notes)
-        => Mutate(() => Clips(trackId)?.SetNotes(clipIndex, Array.ConvertAll(notes, ToEngine)));
+    public Task SetClipNotes(int trackId, int clipIndex, Note[] notes, bool replaceExpression = false) => Mutate(() =>
+    {
+        var target = Clips(trackId) ?? throw new ArgumentException("Track not found.");
+        if (!replaceExpression && notes.Any(n => n.Muted is null || n.Expression is null)
+            && target.GetNotes(clipIndex).Any(n => n.IsMuted || n.ExpressionId != 0))
+            throw new ArgumentException("Clip has per-note expression or mute. Use patch_clip_notes or round-trip get_clip_notes, or explicitly replaceExpression.");
+        target.SetNotes(clipIndex, Array.ConvertAll(notes, n => ToEngine(midi, n)));
+    });
 
     [McpServerTool(Name = "add_notes"), ToolSafety(Safety.Change), Description("Append notes to a MIDI clip, keeping the existing ones.")]
     public Task AddNotes(int trackId, int clipIndex, Note[] notes) => Mutate(() =>
@@ -48,7 +81,7 @@ public sealed class MidiTools(TrackCollection tracks, Transport transport, MidiI
         var existing = (Clips(trackId)?.GetNotes(clipIndex) ?? []);
         var merged = new MidiNote[existing.Length + notes.Length];
         existing.CopyTo(merged, 0);
-        for (int i = 0; i < notes.Length; i++) merged[existing.Length + i] = ToEngine(notes[i]);
+        for (int i = 0; i < notes.Length; i++) merged[existing.Length + i] = ToEngine(midi, notes[i]);
         Clips(trackId)?.SetNotes(clipIndex, merged);
     });
 
