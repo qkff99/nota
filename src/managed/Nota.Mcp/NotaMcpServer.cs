@@ -171,7 +171,14 @@ internal static class ToolCallErrors
         public override async ValueTask<CallToolResult> InvokeAsync(
             RequestContext<CallToolRequestParams> request, CancellationToken cancellationToken = default)
         {
-            try { return await inner.InvokeAsync(request, cancellationToken); }
+            try
+            {
+                var result = await inner.InvokeAsync(request, cancellationToken);
+                if (result.IsError != true && ProtocolTool.Annotations?.ReadOnlyHint == false
+                    && request.Services?.GetService<Nota.Engine.TrackCollection>() is { } tracks)
+                    Tools.ChangeTools.Record(tracks, ProtocolTool.Name);
+                return result;
+            }
             catch (McpException) { throw; }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (Exception e)
