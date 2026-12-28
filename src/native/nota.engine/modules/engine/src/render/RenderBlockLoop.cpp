@@ -132,6 +132,7 @@ void EngineRuntime::render(float* out, float* cue, int32_t numFrames) {
     deviceBlock_ = true; // a deadline, whatever the gap since the last block
     phaseNs_ = 0.0;
     phaseLanes_ = 1;
+    pool_->beginDeviceBlock();
     // Only an External MIDI instance reads the clock: with none, a block publishes nothing (perf gate).
     if (ExternalMidi::liveCount() != 0) {
         // External MIDI (specs/115): this block's first frame is heard now plus the output
@@ -147,6 +148,7 @@ void EngineRuntime::render(float* out, float* cue, int32_t numFrames) {
     }
     probe_ = probes.begin(numFrames, transport_.sampleRate());
     processBlock(out, cue, numFrames);
+    const int workers = std::popcount(pool_->endDeviceBlock());
     const auto t1 = std::chrono::steady_clock::now();
     if (probe_) {
         probe_->finish(numFrames, xrunCount(), transport_.positionBeats(),
@@ -155,6 +157,11 @@ void EngineRuntime::render(float* out, float* cue, int32_t numFrames) {
         probes.end();
     }
     // The transport's rate, as mixGraph sizes by (a device-block render in tests has no device).
+    if (numFrames > 0 && transport_.sampleRate() > 0.0) {
+        const double us = std::chrono::duration<double, std::micro>(t1 - t0).count();
+        playbackStats.finish(transport_.positionBeats(), us, 1e6 * numFrames / transport_.sampleRate(), workers,
+            pool_->workerCount(), rtParallel_, rollingPool_, keepPlaybackParallel_.load(std::memory_order_relaxed));
+    }
     if (phaseNs_ > 0.0 && numFrames > 0 && transport_.sampleRate() > 0.0)
         adjustPoolSizing(static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count()),
             1e9 * numFrames / transport_.sampleRate());
@@ -631,6 +638,7 @@ void EngineRuntime::processBlock(float* out, float* cue, int32_t numFrames) {
         }
         if (probe_)
             probe_->timeline(done, seg, transport_.positionBeats(), playing && localSpb > 0 ? 1.0 / localSpb : 0.0);
+        if (deviceBlock_) selectPlaybackPool(playing);
         if (g && sr > 0.0) mixGraph(g, out + done * 2, seg, musicalStart, segStart, playing, localSpb);
         if (g && g->hasCvLinks) cvFramesRemaining_ -= seg;
         masterCvCapture_ = nullptr;

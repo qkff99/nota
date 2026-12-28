@@ -40,7 +40,14 @@ public partial class App : Avalonia.Application
     internal static Nota.Engine.Engine CreateStudioEngine()
     {
         Nota.Engine.Engine.SetDataDirectory(NotaPaths.DataDir);
-        return new Nota.Engine.Engine();
+        return CreatePlaybackEngine();
+    }
+
+    private static Nota.Engine.Engine CreatePlaybackEngine()
+    {
+        var engine = new Nota.Engine.Engine();
+        engine.Diagnostics.SetPersistentPlayback(Environment.GetEnvironmentVariable("NOTA_RT_ADAPTIVE") != "1");
+        return engine;
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -51,7 +58,7 @@ public partial class App : Avalonia.Application
         // Tell native code where its data lives first, so it never has to guess:
         // audio.json / midi.json and the plugin catalog land next to C# settings.
         Nota.Engine.Engine.SetDataDirectory(NotaPaths.DataDir);
-        services.AddSingleton(_ => engine ??= new Nota.Engine.Engine());
+        services.AddSingleton(_ => engine ??= CreatePlaybackEngine());
         services.AddSingleton(sp => sp.GetRequiredService<Nota.Engine.Engine>().Tracks);
         services.AddSingleton(sp => sp.GetRequiredService<Nota.Engine.Engine>().Transport);
         services.AddSingleton(sp => sp.GetRequiredService<Nota.Engine.Engine>().Recorder);

@@ -13,6 +13,9 @@ public sealed class EngineDiagnostics
     internal EngineDiagnostics(Engine engine) => _engine = engine;
 
     public int XrunCount => NativeMethods.XrunCount(_engine.Handle);
+    public void SetPersistentPlayback(bool enabled) =>
+        NativeMethods.SetPersistentPlayback(_engine.Handle, enabled ? 1 : 0);
+
     public float CpuLoad => NativeMethods.CpuLoad(_engine.Handle);
     public double RenderThreadsCpuSeconds => NativeMethods.RenderThreadsCpuSeconds(_engine.Handle);
 

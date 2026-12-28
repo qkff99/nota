@@ -746,6 +746,8 @@ NOTA_API int32_t nota_track_reenable_automation_lane(NotaEngine* engine, int32_t
  * Smoothed real-time render load, 0..1 (render time / audio block budget).
  * 0 when no live device is running. */
 NOTA_API float nota_engine_cpu_load(const NotaEngine* engine);
+/* Keep real-time parallel dispatch ready across rests during playback. Does not resize the pool. */
+NOTA_API void nota_engine_set_persistent_playback(NotaEngine* engine, int32_t enabled);
 /* Temporary device-only post-fader trim for A/B, 0..1. 0 for write leaves it unchanged. */
 NOTA_API float nota_probe_monitor_gain(NotaEngine* engine, int32_t track, int32_t write, float value);
 
@@ -757,6 +759,9 @@ NOTA_API int32_t nota_probe_configure(
     NotaEngine* engine, const int32_t* triples, int32_t count, double seconds, int32_t profile);
 /* Eight doubles per row. Kinds: 0 status, 1 tap(index), 2 callback, 3 cost(track,index),
  * 4 xrun(index, newest first), 5 latency(track), 6 edge(track,index), 7 device latency(track,index).
+ * 8 last device block, 9 totals (blocks, mode switches, late blocks, peak us, persistent policy enabled),
+ * 10 late block slot (index 0..15). Blocks: sequence, end beat, us, budget us, workers used, available workers,
+ * parallel mode, persistent playback active. These rows do not require a capture or profiling.
  * Timing rows: last, peak and cumulative microseconds, block count. 1 present / 0 absent. */
 NOTA_API int32_t nota_probe_row(const NotaEngine* engine, int32_t kind, int32_t track, int32_t index, double* row);
 /* Returns number of interleaved stereo frames read, 0 if unavailable, -1 if overrun.

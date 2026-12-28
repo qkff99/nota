@@ -59,6 +59,43 @@ internal static class MainRoutingParallelTests
                 for (int i = 0; i < 40; ++i) { e.RenderOffline(block, 512, null); block.CopyTo(output, i * block.Length); }
                 return (output, (e.Diagnostics.RenderThreadsCpuSeconds - start) * 1000);
             }
+            // The first callback after a two-bar rest must already be parallel, even on a light graph.
+            foreach (bool routed in new[] { false, true })
+            {
+                using var e = new Nota.Engine.Engine();
+                e.Diagnostics.RenderThreads = 4;
+                e.Diagnostics.SetPersistentPlayback(true);
+                e.Transport.SetBpm(90);
+                e.Transport.SetMetronome(false);
+                for (int j = 0; j < 12; ++j)
+                {
+                    var track = e.Tracks.AddInstrument();
+                    track.Devices.SetInstrument(0);
+                    if (routed) track.RouteOutputToMaster();
+                    int clip = track.Clips.AddMidi(0, 12);
+                    track.Clips.SetNotes(clip, [new MidiNote(48+j, 0, 1, .4f), new MidiNote(48+j, 9, 1, .4f)]);
+                }
+                var buffer = new float[4096];
+                e.RenderOffline(buffer, 2048, Rate);
+                e.Transport.Seek(0);
+                e.Transport.Play();
+                bool held = true;
+                for (int block = 0; block <= 140; ++block)
+                {
+                    e.Diagnostics.RenderDeviceBlock(buffer, 2048);
+                    var stats = e.Audio.PlaybackStatistics();
+                    held &= stats is { ModeSwitches: 1, Last: { Parallel: true, PersistentActive: true } }
+                        && stats.Blocks == block + 1;
+                }
+                yield return (held && buffer.Max(Math.Abs) > .001f,
+                    $"persistent pool spans eight beats of silence through first attack (custom routing={routed})");
+                e.Transport.Stop();
+                e.Diagnostics.RenderDeviceBlock(buffer, 2048);
+                var stopped = e.Audio.PlaybackStatistics();
+                e.RenderOffline(buffer, 2048, null);
+                yield return (stopped is { Last.PersistentActive: false } && stopped.Blocks == e.Audio.PlaybackStatistics()?.Blocks,
+                    $"stop releases playback policy and offline render leaves deadline counts alone (custom routing={routed})");
+            }
             var serial = Complex(0); var parallel = Complex(4);
             yield return (serial.Audio.SequenceEqual(parallel.Audio) && parallel.Audio.Max(Math.Abs) > 0.001f && parallel.WorkerMs > 1,
                 $"custom main DAG: independent branches, buses, returns, planar/rack FX and MIDI are bit-identical on 0/4 workers; workers participate ({parallel.WorkerMs:F1} ms)");

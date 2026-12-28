@@ -664,6 +664,9 @@ float Engine::Diagnostics::cpuLoad() const {
     auto p = impl_.lock();
     return p ? p->runtime.cpuLoad() : 0.0f;
 }
+void Engine::Diagnostics::setPersistentPlayback(bool enabled) {
+    if (auto p = impl_.lock()) p->runtime.keepPlaybackParallel_.store(enabled, std::memory_order_relaxed);
+}
 void Engine::Diagnostics::setTelemetryMode(dsp::TelemetryMode mode) {
     if (auto p = impl_.lock()) p->runtime.setTelemetryMode(mode);
 }

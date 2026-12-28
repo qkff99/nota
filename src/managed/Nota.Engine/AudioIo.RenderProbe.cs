@@ -14,6 +14,10 @@ public sealed record AudioProbeCapture(AudioProbeSource Source, long FirstFrame,
 public sealed record BlockCost(double LastUs, double PeakUs, double TotalUs, long Blocks);
 public sealed record DetectedDrop(int XrunCount, double Beat, long Frame);
 public sealed record RenderProfile(BlockCost Callback, double LastBudgetUs, DetectedDrop[] RecentXruns);
+public sealed record PlaybackBlock(long Block, double EndBeat, double ElapsedUs, double BudgetUs,
+    int WorkersUsed, int WorkersAvailable, bool Parallel, bool PersistentActive);
+public sealed record PlaybackReport(bool PersistentEnabled, long Blocks, long ModeSwitches, long OverBudget,
+    double PeakUs, PlaybackBlock Last, PlaybackBlock[] RecentOverBudget);
 public sealed record CompensationRoute(int TargetTrackId, int SendBus, int DelaySamples);
 public sealed record CompensationInfo(int SourceSamples, int ChainSamples, int AlignedInputSamples,
     int OutputSamples, int AppliedSamples, int MasterInputSamples, int PlanState, CompensationRoute[] Routes);
@@ -41,6 +45,24 @@ public sealed partial class AudioIo
         double[] row = new double[8];
         fixed (double* p = row)
             return NativeMethods.ProbeRow(_engine.Handle, kind, track, index, p) != 0 ? row : null;
+    }
+
+    // Device lifetime counters are independent of ASIO's xrun notifications and the optional recorder.
+    public PlaybackReport? PlaybackStatistics()
+    {
+        static PlaybackBlock Block(double[] r) => new((long)r[0], r[1], r[2], r[3],
+            (int)r[4], (int)r[5], r[6] != 0, r[7] != 0);
+        for (int attempt = 0; attempt < 3; ++attempt)
+        {
+            if (Row(9) is not { } totals || Row(8) is not { } last || totals[0] != last[0]) continue;
+            List<PlaybackBlock> late = [];
+            for (int i = 0; i < Math.Min(16, totals[2]); ++i)
+                if (Row(10, index: i) is { } r && r[0] <= last[0]) late.Add(Block(r));
+            late.Sort((a, b) => b.Block.CompareTo(a.Block));
+            return new(totals[4] != 0, (long)totals[0], (long)totals[1], (long)totals[2],
+                totals[3], Block(last), late.ToArray());
+        }
+        return null;
     }
 
     public AudioProbeState? ProbeState()

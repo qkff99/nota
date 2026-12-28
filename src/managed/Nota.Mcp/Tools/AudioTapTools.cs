@@ -24,7 +24,8 @@ public sealed class AudioTapTools(AudioIo audio, TrackCollection tracks, EngineD
     public sealed record DelayMap(double SampleRate, string Backend, int InputFrames, int OutputFrames, int BufferFrames, TrackDelay[] Tracks);
     public sealed record DeviceLoad(int Index, string Name, BlockCost? Cost);
     public sealed record ChainLoad(int TrackId, string Name, BlockCost? Dsp, DeviceLoad[] Devices);
-    public sealed record LoadReport(float DspLoad, int Xruns, RenderProfile? Profile, ChainLoad[] Tracks);
+    public sealed record LoadReport(float DspLoad, int Xruns, RenderProfile? Profile, ChainLoad[] Tracks,
+        PlaybackReport? Playback);
 
     private IEnumerable<Track> AllTracks()
     {
@@ -132,9 +133,11 @@ public sealed class AudioTapTools(AudioIo audio, TrackCollection tracks, EngineD
     [McpServerTool(Name = "get_render_profile"), ToolSafety(Safety.Read), Description(
         "Live callback DSP load, xrun count and, after configure_audio_tap(profile=true), peak/last/cumulative "
         + "wall times in microseconds per block. Chain cost sums source (-1) and top-level inserts. Racks include "
-        + "their children. Excludes lookahead worker, mixing and routing. Last 32 xrun count changes at callback boundaries.")]
+        + "their children. Excludes lookahead worker, mixing and routing. Last 32 xrun count changes at callback boundaries. "
+        + "Playback reports device block deadlines, actual pool workers excluding the caller, mode switches "
+        + "and the last 16 late blocks even without a probe. Counters accumulate since engine creation.")]
     public Task<LoadReport> GetRenderProfile() => Read(() => new LoadReport(diagnostics.CpuLoad, diagnostics.XrunCount,
         audio.Profile(), AllTracks().Select(t => new ChainLoad(t.Id, t.Name, audio.MeasuredCost(t.Id, -2),
             Devices(t).Select(i => new DeviceLoad(i, t.Devices.GetAudioEffectName(i),
-                audio.MeasuredCost(t.Id, i))).ToArray())).ToArray()));
+                audio.MeasuredCost(t.Id, i))).ToArray())).ToArray(), audio.PlaybackStatistics()));
 }

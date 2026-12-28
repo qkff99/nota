@@ -229,6 +229,9 @@ internal static partial class NativeMethods
     [LibraryImport(Library, EntryPoint = "nota_engine_articulation_selftest")]
     internal static partial int ArticulationSelfTest(EngineHandle engine);
 
+    [LibraryImport(Library, EntryPoint = "nota_engine_set_persistent_playback")]
+    internal static partial void SetPersistentPlayback(EngineHandle engine, int enabled);
+
     [LibraryImport(Library, EntryPoint = "nota_engine_cpu_load")]
     internal static partial float CpuLoad(EngineHandle engine);
 

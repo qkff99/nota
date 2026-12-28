@@ -201,7 +201,7 @@ bool AudioThreadPool::tryRunSub(int32_t count, dsp::RenderExecutorHost::RunFn fn
     return true;
 }
 
-bool AudioThreadPool::tryHelpSubTask() noexcept {
+bool AudioThreadPool::tryHelpSubTask(int id) noexcept {
     uint64_t s = subState_.load(std::memory_order_acquire);
     if ((s & kSubActiveBit) == 0) return false;
     while ((s & kSubActiveBit) != 0) {
@@ -212,6 +212,7 @@ bool AudioThreadPool::tryHelpSubTask() noexcept {
             for (;;) {
                 const int32_t idx = subSlot_.nextIdx.fetch_add(1, std::memory_order_relaxed);
                 if (idx >= total) break;
+                if (id >= 0) participated(id);
                 fn(ctx, idx);
                 subSlot_.done.fetch_add(1, std::memory_order_release);
             }
@@ -330,7 +331,7 @@ void AudioThreadPool::workerLoop(int id) {
                 tTopDispatchPool_ = prevPool;
                 return;
             }
-            if (hasSubTask() && tryHelpSubTask()) {
+            if (hasSubTask() && tryHelpSubTask(id)) {
                 spins = 0;
                 continue;
             }
@@ -389,6 +390,7 @@ void AudioThreadPool::workerLoop(int id) {
             uint64_t expect = t;
             if (claimed_.compare_exchange_weak(expect, t + 1, std::memory_order_relaxed)) {
                 // The CAS proved no ticket was claimed since t, so job lg is still live.
+                participated(id);
                 call(ctx, id, static_cast<int>(t - base));
                 done_.fetch_add(1, std::memory_order_release); // publishes this task's writes
             }

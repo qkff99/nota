@@ -16,6 +16,7 @@
 #include "recording/CaptureRing.h"
 #include "render/RenderBusState.h"
 #include "render/RenderProbe.h"
+#include "render/PlaybackStats.h"
 #include "session/SessionPass.h"
 #include "model/EngineTypes.h"
 #include "model/Graph.h"
@@ -106,6 +107,8 @@ class EngineRuntime {
     void notifyXrun() { xruns_.fetch_add(1, std::memory_order_relaxed); }
     int32_t xrunCount() const { return xruns_.load(std::memory_order_relaxed); }
     ProbeHost probes;
+    PlaybackStats playbackStats;
+    std::atomic<bool> keepPlaybackParallel_{false};
     const Graph& probeGraph() const noexcept { return *authoring_; }
     double probeSampleRate() const noexcept { return io_.isRunning() ? io_.sampleRate() : transport_.sampleRate(); }
     bool graphRetireSelfTest(); // device-free: a replaced graph is freed two renders later
@@ -805,6 +808,21 @@ class EngineRuntime {
     bool deviceBlock_ = false;
     RenderProbe* probe_ = nullptr; // live callback and its synchronized render workers only
     bool rtParallel_ = false;
+    bool rollingPool_ = false;
+    void selectPlaybackPool(bool playing) noexcept {
+        const bool active =
+            keepPlaybackParallel_.load(std::memory_order_relaxed) && playing && pool_->workerCount() > 0;
+        if (active == rollingPool_) return;
+        rollingPool_ = active;
+        rtParallel_ = active;
+        rtParallelLeftNs_ = rtProbeLeftNs_ = 0;
+        rtOverBudgetStreak_ = 0;
+    }
+    int playbackLanes(int estimate, int jobs) const noexcept {
+        if (!rollingPool_) return estimate;
+        // Reserve headroom even after silence. Never request more lanes than the pool or the wave has.
+        return std::min({std::max(4, estimate), std::max(1, jobs), pool_->workerCount() + 1});
+    }
     double rtParallelLeftNs_ = 0;
     double rtProbeLeftNs_ = 0;
     double rtHoldNs_ = kRtHoldSeconds * 1e9;

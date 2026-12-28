@@ -187,6 +187,10 @@ int32_t nota_engine_device_telemetry(const NotaEngine* e) {
     return e ? static_cast<int32_t>(nota::c_abi::ceng(e).diagnostics().telemetryMode()) : NOTA_TELEMETRY_ON_DEMAND;
 }
 
+void nota_engine_set_persistent_playback(NotaEngine* e, int32_t enabled) {
+    if (e) nota::c_abi::eng(e).diagnostics().setPersistentPlayback(enabled != 0);
+}
+
 NotaResult nota_engine_set_render_threads(NotaEngine* e, int32_t count) {
     if (!e) return NOTA_ERR_INVALID_ARG;
     return nota::c_abi::eng(e).diagnostics().setRenderThreads(count) ? NOTA_OK : NOTA_ERR_ALREADY_RUNNING;

@@ -763,7 +763,7 @@ RenderGraphExecutor::ParallelSegment RenderGraphExecutor::beginParallelSegment(
     int helpers = -1;
     if (!offline) {
         helpers = 0;
-        if (eng.rtParallel_ && (eng.rtParallelLeftNs_ -= periodNs) <= 0) {
+        if (eng.rtParallel_ && !eng.rollingPool_ && (eng.rtParallelLeftNs_ -= periodNs) <= 0) {
             if (static_cast<double>(eng.parWorkNs_) <= roomNs * kRtExitHysteresis) {
                 eng.rtParallel_ = false;
                 // Cap seeded solo work below roomNs so the probe window can measure solo cost before re-tripping.
@@ -775,7 +775,8 @@ RenderGraphExecutor::ParallelSegment RenderGraphExecutor::beginParallelSegment(
             }
         }
         if (eng.rtParallel_) {
-            const double work = static_cast<double>(std::max(eng.leafWorkNs_, eng.sizeWorkNs_));
+            const auto demand = std::max(eng.leafWorkNs_, eng.sizeWorkNs_);
+            const double work = static_cast<double>(eng.rollingPool_ ? std::max(demand, eng.parWorkNs_) : demand);
             const double target = kRtSizeLoad * roomNs;
             int threads = static_cast<int>(std::ceil(work / target));
             const double peak = std::min(work, static_cast<double>(eng.leafPeakNs_));
@@ -790,6 +791,7 @@ RenderGraphExecutor::ParallelSegment RenderGraphExecutor::beginParallelSegment(
             }
             if (jobs <= eng.pool_->workerCount() + 1 && static_cast<double>(eng.parWorkNs_) > jobs * target * 0.5)
                 threads = jobs;
+            threads = eng.playbackLanes(threads, jobs);
             helpers = std::clamp(threads - 1, 1, std::max(1, jobs - 1));
             eng.phaseLanes_ = std::max(eng.phaseLanes_, helpers + 1);
         }

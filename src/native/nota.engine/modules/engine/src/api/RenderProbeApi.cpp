@@ -62,6 +62,7 @@ bool Engine::Diagnostics::probeRow(int32_t kind, int32_t track, int32_t index, d
     auto p = impl_.lock();
     if (!p || !out) return false;
     const auto& rt = p->runtime;
+    if (kind >= 8) return rt.playbackStats.query(kind, index, out);
     if (kind < 5) {
         auto* probe = rt.probes.current();
         return probe && probe->query(kind, track, index, out);

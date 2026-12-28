@@ -72,6 +72,9 @@ class AudioThreadPool {
 
     // Dedicated threads (excludes the caller-helper slot).
     int workerCount() const noexcept { return static_cast<int>(workers_.size()); }
+    // A worker contributes only after it has claimed a real task (including rack sub-tasks).
+    void beginDeviceBlock() noexcept { participants_.store(0, std::memory_order_relaxed); }
+    uint64_t endDeviceBlock() noexcept { return participants_.exchange(~uint64_t{0}, std::memory_order_relaxed); }
     bool allAsleep() const noexcept { return sleepers_.load(std::memory_order_acquire) >= workerCount(); }
 
     dsp::RenderExecutorHost executorHost() noexcept {
@@ -235,7 +238,13 @@ class AudioThreadPool {
     };
 
     bool tryRunSub(int32_t count, dsp::RenderExecutorHost::RunFn fn, void* ctx) noexcept;
-    bool tryHelpSubTask() noexcept;
+    alignas(64) std::atomic<uint64_t> participants_{~uint64_t{0}};
+    void participated(int id) noexcept {
+        const auto bit = uint64_t{1} << id;
+        if (!(participants_.load(std::memory_order_relaxed) & bit))
+            participants_.fetch_or(bit, std::memory_order_relaxed);
+    }
+    bool tryHelpSubTask(int id = -1) noexcept;
 
     void workerLoop(int id);
     void park(uint64_t seen);
