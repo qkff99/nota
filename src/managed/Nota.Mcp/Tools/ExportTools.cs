@@ -18,7 +18,7 @@ using Nota.Engine;
 namespace Nota.Mcp.Tools;
 
 [McpServerToolType]
-public sealed class ExportTools(AudioIo audio, Transport transport, TrackCollection tracks, EditHistory history,
+public sealed partial class ExportTools(AudioIo audio, Transport transport, TrackCollection tracks, EditHistory history,
     IEngineDispatch dispatch, IArrangementRefresh refresh, IAudioExporter exporter,
     ITimelineSelectionAccess? timelineSelection = null)
     : ToolGroup(dispatch, refresh, history.BeginGroup, history.EndGroup)

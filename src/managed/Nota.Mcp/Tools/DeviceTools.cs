@@ -25,7 +25,7 @@ public sealed class DeviceTools(TrackCollection tracks, Mixer mixer, EditHistory
     private int Scope(int trackId, int deviceIndex, float[] sc, int n) => Devices(trackId)?.ReadAudioEffectScope(deviceIndex, sc, n) ?? 0;
     private void DevParam(int trackId, int deviceIndex, int paramIndex, float value) => DevParam(tracks, mixer, trackId, deviceIndex, paramIndex, value);
     // Built-in audio-effect kinds (matches the engine's builtinKind() ids).
-    private static readonly (int Kind, string Name)[] Kinds =
+    internal static readonly (int Kind, string Name)[] Kinds =
     {
         (0, "EQ-8"), (1, "Compressor"), (2, "Reverb"), (3, "Delay"), (4, "Utility"), (5, "Effect Rack"),
         (6, "Nota Valve"), (7, "Auto Filter"), (8, "Nota Vintage"), (9, "Nota Orbit"), (10, "Auto Shift"),

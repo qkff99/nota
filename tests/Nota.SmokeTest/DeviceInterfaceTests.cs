@@ -44,7 +44,7 @@ internal static class DeviceInterfaceTests
     private static readonly string[] DownloadToolsAdded = ["list_downloads", "install_downloads", "remove_downloads"];
     private static readonly string[] StudioTools = [
         "get_timeline_selection", "focus_range", "listen_range", "get_audio_clip_warp", "set_audio_clip_warp", "add_audio_file",
-        "apply_arrangement", "get_clip_details", "edit_clip", "split_clip", "delete_clip", "make_clip_unique",
+        "search_plugin_parameters", "set_plugin_unit", "apply_mix", "listen_multitrack", "analyze_stereo_scene", "apply_arrangement", "get_clip_details", "edit_clip", "split_clip", "delete_clip", "make_clip_unique",
         "duplicate_clip", "move_clip_to_track", "patch_clip_notes", "move_notes", "get_studio_context",
         "configure_audio_tap", "get_audio_tap", "capture_audio_tap", "get_latency_map", "get_render_profile",
         "change_checkpoint", "get_changes_since", "get_routing_graph", "compare_tracks", "comparison_action", "get_comparison",

@@ -9,7 +9,7 @@ using Nota.Engine;
 namespace Nota.Mcp.Tools;
 
 // A single UI-thread dispatch removes the project-switch window between Python checks and
-// edits. Only operations covered by engine undo belong here (no sends, saves or file IO).
+// edits. Use apply_mix for send and insert edits. No save or file IO here.
 [McpServerToolType]
 public sealed class ArrangementTools(TrackCollection tracks, MidiIo midi, Mixer mixer, Transport transport,
     EditHistory history, IEngineDispatch dispatch, IArrangementRefresh refresh, IProjectVersionsAccess project)

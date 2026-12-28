@@ -1065,7 +1065,7 @@ if (args.Length >= 1 && args[0] == "--user-dirs")
     return failures == 0 ? 0 : 1;
 }
 
-// Sends stay out of undo and automation: `--sends` (specs/069). Also part of the full run.
+// Send gestures and automation: `--sends` (specs/069). Also part of the full run.
 if (args.Length >= 1 && args[0] == "--sends")
 {
     Console.WriteLine("-- sends --");

@@ -14,7 +14,7 @@ public sealed class AudioTapTools(AudioIo audio, TrackCollection tracks, EngineD
     IEngineDispatch dispatch, IArrangementRefresh refresh)
     : ToolGroup(dispatch, refresh, history.BeginGroup, history.EndGroup)
 {
-    private static readonly string[] Stages = ["pre_fx", "post_fx", "post_fader", "before_insert", "after_insert"];
+    private static readonly string[] Stages = ["pre_fx", "post_fx", "post_fader", "before_insert", "after_insert", "sidechain"];
     public sealed record Tap(int TrackId, string Stage = "post_fader", int DeviceIndex = -1);
     public sealed record Status(bool Enabled, bool Recording, double SampleRate, int CapacityFrames, long FramesWritten,
         double AvailableSeconds, bool RateChanged, bool Profile, Tap[] Taps);
@@ -57,7 +57,7 @@ public sealed class AudioTapTools(AudioIo audio, TrackCollection tracks, EngineD
     [McpServerTool(Name = "configure_audio_tap"), ToolSafety(Safety.Change), Description(
         "Opt into RAM-only monitoring of Nota device output, including stopped transport, never offline bounces. "
         + "Replaces prior buffer. Up to 4 taps, 1..120 seconds, 256 MiB budget. Omit taps for Master post_fader. "
-        + "Tap fields: trackId, stage (pre_fx/post_fx/post_fader/before_insert/after_insert), deviceIndex for inserts only. "
+        + "Tap fields: trackId, stage (pre_fx/post_fx/post_fader/before_insert/after_insert/sidechain), deviceIndex for inserts only. "
         + "profile=true measures DSP per device. Use taps=[] for profiling without audio. Set enabled=false to release. "
         + "Reconfigure after routing, insert or sample rate changes. Tracks on taps run live, not via hybrid lookahead.")]
     public Task<Status> ConfigureAudioTap(bool enabled, Tap[]? taps = null, double seconds = 30, bool profile = false)
@@ -85,6 +85,11 @@ public sealed class AudioTapTools(AudioIo audio, TrackCollection tracks, EngineD
             throw new ArgumentException("Specify a new WAV file.");
         var capture = await Read(() => audio.CaptureProbe(tapIndex, seconds)).ConfigureAwait(false);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        return WriteCapture(file, capture);
+    }
+
+    internal static Clip WriteCapture(string file, AudioProbeCapture capture)
+    {
         // No file work on the audio thread or the dispatcher. Preserve pre-limiter peaks.
         using var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         using var writer = new BinaryWriter(stream);
