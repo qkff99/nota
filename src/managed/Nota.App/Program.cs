@@ -6,7 +6,7 @@ using System;
 
 namespace Nota.App;
 
-class Program
+partial class Program
 {
     // Initialization code. Don't use any Avalonia, third-party APIs or any
     // SynchronizationContext-reliant code before AppMain is called: things aren't initialized
@@ -14,6 +14,11 @@ class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "--studio-render")
+        {
+            Environment.ExitCode = StudioRender(args);
+            return;
+        }
         // How this run draws is fixed when Avalonia starts, so it is read first, from
         // settings.json, --safe-graphics and the failed-start marker (spec 121). No Avalonia here.
         GraphicsStartup.Read(args);

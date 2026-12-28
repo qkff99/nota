@@ -37,6 +37,12 @@ public partial class App : Avalonia.Application
         AvaloniaXamlLoader.Load(this);
     }
 
+    internal static Nota.Engine.Engine CreateStudioEngine()
+    {
+        Nota.Engine.Engine.SetDataDirectory(NotaPaths.DataDir);
+        return new Nota.Engine.Engine();
+    }
+
     public override void OnFrameworkInitializationCompleted()
     {
         var services = new ServiceCollection();
