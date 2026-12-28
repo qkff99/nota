@@ -19,7 +19,7 @@ internal static class VersionDiff
 {
     private static readonly string[] EditKeys = ["midiClips", "audioClips", "sessionSlots", "automation"];
     private static readonly string[] SoundKeys = ["instrument", "midiEffects", "devices", "modulators", "cvLinks", "frozenState"];
-    private static readonly string[] MixKeys = ["volume", "pan", "mute", "solo", "sends"];
+    private static readonly string[] MixKeys = ["volume", "pan", "mute", "solo", "sends", "preSendMask"];
 
     // Sidecars a user would recognise, by file name.
     private static readonly Dictionary<string, string> OtherNames = new(StringComparer.Ordinal)
@@ -36,10 +36,11 @@ internal static class VersionDiff
 
     /// <param name="changedFiles">Top-level files (besides the manifest) whose content differs.</param>
     /// <param name="newAudio">Samples the parent didn't reference.</param>
-    public static VersionChanges Compare(JsonNode? before, JsonNode? after, IEnumerable<string> changedFiles, int newAudio)
+    public static VersionChanges Compare(JsonNode? before, JsonNode? after, IEnumerable<string> changedFiles, int newAudio, string? bundle = null)
     {
-        var oldTracks = Tracks(before);
-        var newTracks = Tracks(after);
+        var oldTracks = Tracks(before?.DeepClone());
+        var newTracks = Tracks(after?.DeepClone());
+        foreach (var track in oldTracks.Concat(newTracks)) ProjectComparison.ForHistory(track, bundle);
 
         // Pair tracks of the same type and name, preferring the closest position.
         var pairs = new List<(JsonObject Old, JsonObject New)>();

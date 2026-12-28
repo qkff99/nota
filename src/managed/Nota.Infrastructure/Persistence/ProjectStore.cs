@@ -238,6 +238,7 @@ public sealed class ProjectStore(
         var doc = ProjectService.Capture(_target, transportState, new List<string>(), contentNames: false,
                                          includeEditorPreviews: false);
         CaptureScripts(doc);
+        ProjectComparison.IgnorePlaybackValues(doc);
         var result = new StringBuilder(ProjectService.SerializeManifest(doc));
         foreach (var (name, bytes) in doc.StateBlobs.OrderBy(x => x.Key, StringComparer.Ordinal))
             result.Append('\n').Append(name).Append(':').Append(Convert.ToHexString(SHA256.HashData(bytes)));

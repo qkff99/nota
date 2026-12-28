@@ -500,7 +500,7 @@ public sealed partial class ProjectHistory : IProjectHistory
                             && files.GetValueOrDefault(f) != parent.Files.GetValueOrDefault(f));
             var known = parent.Binaries.ToHashSet(StringComparer.Ordinal);
             int newAudio = binaries.Count(b => b.StartsWith(BundleContent.SamplesDir + "/", StringComparison.Ordinal) && !known.Contains(b));
-            return VersionDiff.Compare(before, after, changedFiles, newAudio);
+            return VersionDiff.Compare(before, after, changedFiles, newAudio, bundleDir);
         }
         catch (Exception e) when (e is JsonException or IOException or InvalidOperationException) { return null; }
     }
