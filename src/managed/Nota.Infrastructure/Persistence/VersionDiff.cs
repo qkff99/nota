@@ -40,7 +40,8 @@ internal static class VersionDiff
     {
         var oldTracks = Tracks(before?.DeepClone());
         var newTracks = Tracks(after?.DeepClone());
-        foreach (var track in oldTracks.Concat(newTracks)) ProjectComparison.ForHistory(track, bundle);
+        foreach (var track in oldTracks) ProjectComparison.ForHistory(track, bundle, oldTracks);
+        foreach (var track in newTracks) ProjectComparison.ForHistory(track, bundle, newTracks);
 
         // Pair tracks of the same type and name, preferring the closest position.
         var pairs = new List<(JsonObject Old, JsonObject New)>();

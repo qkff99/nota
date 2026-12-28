@@ -30,7 +30,11 @@ internal static class ProjectComparison
                         break;
                     case Nota.Engine.AutomationTarget.Volume: t.Volume = 0; break;
                     case Nota.Engine.AutomationTarget.Pan: t.Pan = 0; break;
-                    case Nota.Engine.AutomationTarget.Send when (uint)i < t.Sends.Length: t.Sends[i] = 0; break;
+                    case Nota.Engine.AutomationTarget.Send:
+                        if (lane.ReturnTrack is int r)
+                            i = (uint)r < doc.Tracks.Count ? doc.Tracks[r].ReturnIndex : -1;
+                        if ((uint)i < t.Sends.Length) t.Sends[i] = 0;
+                        break;
                     case Nota.Engine.AutomationTarget.DeviceParameter when (uint)i < t.Devices.Count:
                         if ((uint)j < t.Devices[i].Params.Length) t.Devices[i].Params[j] = 0;
                         break;
@@ -43,7 +47,7 @@ internal static class ProjectComparison
                 doc.StateBlobs[path] = StableState(raw);
     }
 
-    internal static void ForHistory(JsonObject t, string? bundle)
+    internal static void ForHistory(JsonObject t, string? bundle, System.Collections.Generic.IReadOnlyList<JsonObject> tracks)
     {
         if (t["devices"] is JsonArray chain)
             foreach (var effect in chain)
@@ -61,8 +65,11 @@ internal static class ProjectComparison
                         break;
                     case Nota.Engine.AutomationTarget.Volume: t.Remove("volume"); break;
                     case Nota.Engine.AutomationTarget.Pan: t.Remove("pan"); break;
-                    case Nota.Engine.AutomationTarget.Send when t["sends"] is JsonArray sends && (uint)i < sends.Count:
-                        sends[i] = 0; break;
+                    case Nota.Engine.AutomationTarget.Send when t["sends"] is JsonArray sends:
+                        if (l["returnTrack"] is JsonValue ret && ret.TryGetValue<int>(out int r))
+                            i = (uint)r < tracks.Count ? tracks[r]["returnIndex"]?.GetValue<int>() ?? -1 : -1;
+                        if ((uint)i < sends.Count) sends[i] = 0;
+                        break;
                     case Nota.Engine.AutomationTarget.DeviceParameter when t["devices"] is JsonArray devices
                         && (uint)i < devices.Count && (devices[i]?["params"]) is JsonArray pars && (uint)j < pars.Count:
                         pars[j] = 0; break;

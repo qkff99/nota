@@ -26,9 +26,9 @@ internal static class McpToolsetTests
             Task.FromResult("true");
     }
 
-    // The local fork adds 36 named operations. Measured full catalog 204,420 bytes, plus 2% (research R9).
+    // The local fork adds 36 named operations. Measured full catalog 204,420 bytes before stable lane IDs and generate_audio, plus 2% (research R9).
     // Raise it only on purpose: every byte is context each client pays for on every connect.
-    internal const int ToolListBudgetBytes = 208_508;
+    internal const int ToolListBudgetBytes = 211_000;
 
     public static IEnumerable<(bool, string)> Run()
     {

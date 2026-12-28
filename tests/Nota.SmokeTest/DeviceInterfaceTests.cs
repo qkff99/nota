@@ -51,6 +51,9 @@ internal static class DeviceInterfaceTests
         "list_vocal_takes", "listen_take_range", "comp_take_range", "set_vocal_envelope", "crossfade_vocal_clips",
         "get_recording_state", "start_vocal_take", "stop_vocal_take"];
 
+    // Generate audio (specs/152).
+    private static readonly string[] GenerateToolsAdded = ["generate_audio"];
+
     // Tool count before spec 143 part A; the budget check keeps the list from growing back.
     private const int ToolsBefore = 407;
 
@@ -248,10 +251,11 @@ internal static class DeviceInterfaceTests
         var back = Removed.Where(names.Contains).ToArray();
         yield return (back.Length == 0, $"tool list: the per-device tools are gone ({string.Join(", ", back)})");
         yield return (Added.All(names.Contains), "tool list: the four device tools are listed");
-        int budget = ToolsBefore - Removed.Length + Added.Length + SkillToolsAdded.Length + DownloadToolsAdded.Length + StudioTools.Length;
+        int budget = ToolsBefore - Removed.Length + Added.Length + SkillToolsAdded.Length + DownloadToolsAdded.Length + StudioTools.Length + GenerateToolsAdded.Length;
         yield return (StudioTools.All(names.Contains), "tool list: the AI Studio fork exposes all local operations");
         yield return (SkillToolsAdded.All(names.Contains), "tool list: the skill tools are listed");
         yield return (DownloadToolsAdded.All(names.Contains), "tool list: the download tools are listed");
+        yield return (GenerateToolsAdded.All(names.Contains), "tool list: generate_audio is listed");
         yield return (names.Count <= budget, $"tool list: {names.Count} tools, budget {budget}");
     }
 
@@ -259,7 +263,7 @@ internal static class DeviceInterfaceTests
     {
         var all = DeviceProfiles.All;
         int Count(ProfileFamily f) => all.Count(p => p.Family == f);
-        yield return (Count(ProfileFamily.Audio) == 20 && Count(ProfileFamily.Midi) == 6 && Count(ProfileFamily.Instrument) == 6,
+        yield return (Count(ProfileFamily.Audio) == 21 && Count(ProfileFamily.Midi) == 6 && Count(ProfileFamily.Instrument) == 6,
             $"profiles: {Count(ProfileFamily.Audio)} audio, {Count(ProfileFamily.Midi)} MIDI, {Count(ProfileFamily.Instrument)} instrument");
         yield return (all.Select(p => p.Slug).Distinct().Count() == all.Count && all.All(p => p.Guide is { Length: > 0 }),
             "profiles: unique slugs, each with its guide");

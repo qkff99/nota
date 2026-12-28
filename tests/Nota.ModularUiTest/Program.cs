@@ -103,6 +103,50 @@ if (args.Contains("--pattern-edits"))
     return failures == 0 && ran > 0 ? 0 : 1;
 }
 
+if (args.Contains("--clip-tools"))
+{
+    int ran = ClipToolChecks.Run(Check, Pump);
+    Console.WriteLine($"clip-tools: {ran} cases, {failures} failed");
+    if (ran == 0) Console.WriteLine("[FAIL] clip-tools ran no cases");
+    return failures == 0 && ran > 0 ? 0 : 1;
+}
+if (args.Contains("--session-grid"))
+{
+    int ran = SessionGridChecks.Run(Check, Pump);
+    Console.WriteLine($"session-grid: {ran} cases, {failures} failed");
+    if (ran == 0) Console.WriteLine("[FAIL] session-grid ran no cases");
+    return failures == 0 && ran > 0 ? 0 : 1;
+}
+if (args.Contains("--mixer-hosts"))
+{
+    int ran = MixerChecks.Run(Check, Pump);
+    Console.WriteLine($"mixer-hosts: {ran} cases, {failures} failed");
+    if (ran == 0) Console.WriteLine("[FAIL] mixer-hosts ran no cases");
+    return failures == 0 && ran > 0 ? 0 : 1;
+}
+if (args.Contains("--held-input"))
+{
+    int at = Array.IndexOf(args, "--shots");
+    int ran = HeldInputChecks.Run(Check, Pump, at >= 0 && at + 1 < args.Length ? args[at + 1] : null);
+    Console.WriteLine($"held-input: {ran} cases, {failures} failed");
+    if (ran == 0) Console.WriteLine("[FAIL] held-input ran no cases");
+    return failures == 0 && ran > 0 ? 0 : 1;
+}
+if (args.Contains("--controller-holds"))
+{
+    int ran = ControllerHoldChecks.Run(Check);
+    Console.WriteLine($"controller-holds: {ran} cases, {failures} failed");
+    if (ran == 0) Console.WriteLine("[FAIL] controller-holds ran no cases");
+    return failures == 0 && ran > 0 ? 0 : 1;
+}
+if (args.Contains("--modular-gestures"))
+{
+    int ran = ModularGestureChecks.Run(Check, Pump);
+    Console.WriteLine($"modular-gestures: {ran} cases, {failures} failed");
+    if (ran == 0) Console.WriteLine("[FAIL] modular-gestures ran no cases");
+    return failures == 0 && ran > 0 ? 0 : 1;
+}
+
 if (args.Contains("--piano-roll-lanes"))
 {
     int ran = LaneCollapseChecks.Run(Check, Pump);
@@ -228,9 +272,23 @@ if (args.Contains("--skill-downloads"))
     return failures == 0 ? 0 : 1;
 }
 
+if (args.Contains("--generate-audio"))
+{
+    int at = Array.IndexOf(args, "--generate-audio");
+    GenerateAudioChecks.Run(Check, Pump, at + 1 < args.Length && !args[at + 1].StartsWith("--") ? args[at + 1] : null);
+    return failures == 0 ? 0 : 1;
+}
+
 if (args.Contains("--commands"))
 {
     CommandsChecks.Run(Check, Pump);
+    return failures == 0 ? 0 : 1;
+}
+
+if (args.Contains("--midi-map"))
+{
+    int at = Array.IndexOf(args, "--shots");
+    MidiMapChecks.Run(Check, Pump, at >= 0 && at + 1 < args.Length ? args[at + 1] : null);
     return failures == 0 ? 0 : 1;
 }
 
@@ -263,6 +321,12 @@ if (args.Contains("--imports"))
 if (args.Contains("--recovery"))
 {
     RecoveryChecks.Run(Check, Pump);
+    return failures == 0 ? 0 : 1;
+}
+
+if (args.Contains("--themes"))
+{
+    ThemeChecks.Run(Check, Pump);
     return failures == 0 ? 0 : 1;
 }
 
@@ -303,7 +367,55 @@ if (args.Contains("--mixer-devices"))
     return failures == 0 ? 0 : 1;
 }
 
-if (args.Contains("--assistant-turn")) return AssistantUiChecks.Run(Check);
+if (args.Contains("--meters"))
+{
+    int at = Array.IndexOf(args, "--shots");
+    MeterChecks.Run(Check, Pump, at >= 0 && at + 1 < args.Length ? args[at + 1] : null);
+    return failures == 0 ? 0 : 1;
+}
+if (args.Contains("--curves"))
+{
+    int at = Array.IndexOf(args, "--shots");
+    CurveChecks.Run(Check, Pump, at >= 0 && at + 1 < args.Length ? args[at + 1] : null);
+    return failures == 0 ? 0 : 1;
+}
+
+if (args.Contains("--effect-views"))
+{
+    EffectViewChecks.Run(Check, Pump);
+    return failures == 0 ? 0 : 1;
+}
+
+if (args.Contains("--midi-views"))
+{
+    MidiViewChecks.Run(Check, Pump);
+    return failures == 0 ? 0 : 1;
+}
+
+if (args.Contains("--synth-views"))
+{
+    SynthViewChecks.Run(Check, Pump);
+    return failures == 0 ? 0 : 1;
+}
+
+if (args.Contains("--value-controls"))
+{
+    int at = Array.IndexOf(args, "--shots");
+    ValueControlChecks.Run(Check, Pump, at >= 0 && at + 1 < args.Length ? args[at + 1] : null);
+    return failures == 0 ? 0 : 1;
+}
+
+if (args.Contains("--external-refresh"))
+{
+    ExternalRefreshChecks.Run(Check, Pump);
+    return failures == 0 ? 0 : 1;
+}
+
+if (args.Contains("--assistant-turn"))
+{
+    int at = Array.IndexOf(args, "--shots");
+    return AssistantUiChecks.Run(Check, at >= 0 && at + 1 < args.Length ? args[at + 1] : null);
+}
 
 if (args.Contains("--articulation-editor"))
 {
@@ -1858,6 +1970,13 @@ if (args.Contains("--piano-roll-recording-drags"))
             $"{(session ? "Session" : "Arrangement")} {(stretch ? "stretch" : "velocity")} drag survives a recording reload before release");
         host.Close(); Pump();
     }
+    return failures == 0 ? 0 : 1;
+}
+
+if (args.Contains("--track-activity"))
+{
+    int at = Array.IndexOf(args, "--shots");
+    TrackActivityChecks.Run(Check, Pump, scratch, at >= 0 && at + 1 < args.Length ? args[at + 1] : null);
     return failures == 0 ? 0 : 1;
 }
 

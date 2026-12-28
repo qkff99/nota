@@ -154,6 +154,14 @@ public sealed class Settings
     /// <summary>Scripts' share of the right-hand area's height when Scripts and the Assistant
     /// are both shown (specs/127), 0.2 – 0.8; 0.55 by default.</summary>
     public double ScriptsSplit { get; set; } = 0.55;
+    /// <summary>The Generate audio panel (specs/152) was shown in the right-hand area when the user
+    /// last showed or hid it; restored on launch.</summary>
+    public bool GenerateShown { get; set; }
+    /// <summary>The model picked for Generate audio; empty for the default one. It stays picked
+    /// while it is not installed, so a removed model comes back into use when it returns.</summary>
+    public string GenerateModel { get; set; } = "";
+    /// <summary>Model terms the user accepted, by model id (specs/152 FR-030).</summary>
+    public Dictionary<string, AcceptedTerms> GenerateTerms { get; set; } = new();
     /// <summary>Where the Assistant's answers come from (specs/124): search only (specs/098),
     /// the user's Ollama or OpenAI-compatible server, or a bundled model.</summary>
     public Nota.Application.Assistant.Model.ModelSourceKind AssistantSource { get; set; }
@@ -350,6 +358,10 @@ public sealed class Settings
     /// <summary>Text size step in points (Settings → Appearance, spec 038): one of
     /// <see cref="Application.TextSize.Steps"/>; anything else reads as 0.</summary>
     public int TextSize { get; set; } = Application.TextSize.Default;
+    /// <summary>The interface font family name (Settings → Appearance): any family installed on
+    /// this computer, worn over the app's Geist faces like a skin's font.family. Empty (default) or
+    /// an uninstalled name reads as the app's own font; applied live.</summary>
+    public string UiFont { get; set; } = "";
     /// <summary>Interface language code, lower-case (Settings → Appearance, spec 068): "en" or
     /// "fr". Read at start-up, so a change applies after a restart. An empty, unknown or
     /// hand-edited value reads as English (<see cref="Localization.UiLanguage.Normalize"/>).</summary>
@@ -455,6 +467,13 @@ public sealed class Settings
     /// default: it takes a double-click, so a click that only clears the selection adds nothing.
     /// The Draw tool always adds with one click. Settings → Editing.</summary>
     public bool PianoRollSingleClickAddsNote { get; set; }
+}
+
+/// <summary>Which version of a model's terms the user accepted, and when.</summary>
+public sealed class AcceptedTerms
+{
+    public string Version { get; set; } = "";
+    public DateTimeOffset At { get; set; }
 }
 
 /// <summary>One sample folder in <see cref="Settings.SampleFolders"/>. <see cref="Path"/> is

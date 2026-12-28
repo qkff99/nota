@@ -96,7 +96,8 @@ internal static class SendAutomationTests
         var returns = Enumerable.Range(0, 16).Select(_ => e.Tracks.AddReturn()!).ToArray();
         yield return (e.Tracks.ReturnCount == 16 && returns[15].IsAvailable, "A through P");
         var tools = new Nota.Mcp.Tools.AutomationTools(e.Tracks, e.History, new SyncDispatch(), new NoRefresh());
-        int lane = tools.AddAutomationLane(t.Id, "send", 15).GetAwaiter().GetResult();
+        int laneId = tools.AddAutomationLane(t.Id, "send", 15).GetAwaiter().GetResult();
+        int lane = t.Automation.IndexOf(laneId);
         yield return (lane == 0 && tools.AddAutomationLane(t.Id, "send", 16).Result < 0, "send lane validates bus");
         if (lane < 0) yield break;
         t.SetSendPre(15, true);
