@@ -47,7 +47,7 @@ class RenderProbe {
         int32_t track = 0, stage = 0, device = -1;
         std::unique_ptr<Word[]> audio;
     };
-    std::array<Tap, 4> taps_;
+    std::array<Tap, 16> taps_;
     std::unique_ptr<Beat[]> beats_;
     std::vector<Chain> chains_;
     const int32_t count_, capacity_, length_;
@@ -72,7 +72,8 @@ class RenderProbe {
     }
 
   public:
-    enum Stage : int32_t { PreFx, PostFx, PostFader, BeforeInsert, AfterInsert };
+    enum Stage : int32_t { PreFx, PostFx, PostFader, BeforeInsert, AfterInsert, KeyInput };
+    bool offlineOnly = false;
     RenderProbe(const int32_t* taps, int32_t count, int32_t frames, double sr, int32_t xruns)
         : count_(count), capacity_(count ? frames + static_cast<int32_t>(sr) : 0), length_(count ? frames : 0), sr_(sr),
           lastXruns_(xruns) {
@@ -249,11 +250,11 @@ class ProbeHost {
             retired_.reset();
         owned_ = std::move(next);
     }
-    RenderProbe* begin(int32_t frames, double rate) noexcept {
+    RenderProbe* begin(int32_t frames, double rate, bool offline = false) noexcept {
         auto* p = published_.load();
         if (!p) return nullptr;
         active_.store(p);
-        if (published_.load() != p || !p->start(frames, rate)) {
+        if (published_.load() != p || p->offlineOnly != offline || !p->start(frames, rate)) {
             active_.store(nullptr);
             return nullptr;
         }

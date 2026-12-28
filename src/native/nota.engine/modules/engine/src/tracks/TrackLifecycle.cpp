@@ -93,6 +93,20 @@ int32_t TrackOps::addReturnTrack() {
     return id;
 }
 
+bool TrackOps::sendPre(int32_t id, int32_t bus) const {
+    auto t = rt_.findTrackAuthoring(id);
+    return t && t->sendPre(bus);
+}
+bool TrackOps::setSendPre(int32_t id, int32_t bus, bool pre) {
+    auto t = rt_.findTrackAuthoring(id);
+    if (!t || id == kMasterTrackId || bus < 0 || bus >= kMaxReturns) return false;
+    if (t->sendPre(bus) == pre) return true;
+    auto copy = rt_.cloneTrack(*t);
+    copy->setSendPre(bus, pre);
+    rt_.republishWithTrack(id, copy);
+    return true;
+}
+
 void TrackOps::setTrackSend(int32_t id, int32_t bus, float level) {
     if (!std::isfinite(level) || bus < 0 || bus >= kMaxReturns) return;
     if (auto t = rt_.findTrackAuthoring(id)) {
@@ -231,7 +245,10 @@ std::shared_ptr<Track> TrackOps::deepCloneTrack(const Track& src, int32_t newId,
     nt->setMidiOffsetMs(src.midiOffsetMs());
     nt->articulationTable = src.articulationTable; // the map goes with the instrument, content or not
     nt->articulationMapJson = src.articulationMapJson;
-    for (int b = 0; b < kMaxReturns; ++b) nt->setSend(b, src.send(b));
+    for (int b = 0; b < kMaxReturns; ++b) {
+        nt->setSend(b, src.send(b));
+        nt->setSendPre(b, src.sendPre(b));
+    }
     if (withContent) {
         nt->clips = src.clips; // sample buffers are shared_ptr (immutable) — fine
         nt->takes = src.takes;
@@ -535,12 +552,16 @@ void TrackOps::compactReturns(Graph& g) const {
             const int32_t old = t->returnIndex();
             newReturnIndex = (old >= 0 && old < kMaxReturns) ? remap[old] : -1;
         }
+        bool pre[kMaxReturns] = {};
         float sends[kMaxReturns] = {};
         for (int32_t b = 0; b < kMaxReturns; ++b)
-            if (remap[b] >= 0) sends[remap[b]] = t->send(b);
+            if (remap[b] >= 0) {
+                sends[remap[b]] = t->send(b);
+                pre[remap[b]] = t->sendPre(b);
+            }
         bool changed = newReturnIndex != t->returnIndex();
         for (int32_t b = 0; b < kMaxReturns; ++b)
-            if (sends[b] != t->send(b)) changed = true;
+            if (sends[b] != t->send(b) || pre[b] != t->sendPre(b)) changed = true;
         // Send lanes (specs/072) follow their bus too; a lane to a deleted bus goes.
         auto busOf = [&](const TrackLane& l) {
             return l.deviceIndex >= 0 && l.deviceIndex < kMaxReturns ? remap[l.deviceIndex] : -1;
@@ -550,7 +571,10 @@ void TrackOps::compactReturns(Graph& g) const {
         if (!changed) continue;
         auto nt = rt_.cloneTrack(*t);
         nt->setReturnIndex(newReturnIndex);
-        for (int32_t b = 0; b < kMaxReturns; ++b) nt->setSend(b, sends[b]);
+        for (int32_t b = 0; b < kMaxReturns; ++b) {
+            nt->setSend(b, sends[b]);
+            nt->setSendPre(b, pre[b]);
+        }
         bool anySendLane = false;
         for (const auto& l : nt->automation)
             if (l.target == AutomationTarget::Send && !l.nested()) {

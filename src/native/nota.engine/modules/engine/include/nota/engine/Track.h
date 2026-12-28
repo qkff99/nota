@@ -55,6 +55,8 @@ class NOTA_ENGINE_CORE_API Engine::Track {
     bool setCue(bool on);
     int32_t cue() const;
     void setArmed(bool armed);
+    bool setSendPre(int32_t bus, bool pre);
+    bool sendPre(int32_t bus) const;
     void setSend(int32_t bus, float level);
     float send(int32_t bus) const;
     int32_t returnIndex() const;

@@ -628,7 +628,8 @@ void EngineRuntime::mixMainAudio(
                         const float gain = !emit ? 0.0f : edge.sendBus < 0 ? 1.0f : t.send(edge.sendBus);
                         // Always clock a prepared delay (also at level zero) so reopening a
                         // connection cannot replay audio held from before it was disconnected.
-                        simd_audio::scaleStereo(scratch_.data(), mixTmp_.data(), gain, gain, frames);
+                        simd_audio::scaleStereo(
+                            scratch_.data(), t.sendPre(edge.sendBus) ? post : mixTmp_.data(), gain, gain, frames);
                         if (edge.delay) edge.delay->process(scratch_.data(), frames);
                         float* destination = edge.to == ntracks ? out : leafBase(edge.to, stride) + stride;
                         if (emit) simd_audio::addStereoScaled(destination, scratch_.data(), 1.0f, 1.0f, frames);

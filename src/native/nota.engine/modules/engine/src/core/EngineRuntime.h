@@ -376,7 +376,8 @@ class EngineRuntime {
     // Hand a MIDI-keyed device its source track's notes for this block (from rs_->blockMidi).
     void feedMidiKey(Graph* g, Device& d, int32_t srcTrackId, bool measure = true);
     // Sidechain / MIDI key for a device and, for a rack, its chain children (specs/044).
-    void feedDeviceKey(Graph* g, Device& d, int32_t ownTrackId, int32_t frames, bool measure = true);
+    void feedDeviceKey(
+        Graph* g, Device& d, int32_t ownTrackId, int32_t frames, bool measure = true, int32_t insert = -1);
     void feedInstrumentKeys(Graph* g, Track& t, int32_t frames);
     void feedRackChildKeys(Graph* g, const RackCore& r, int32_t ownTrackId, int32_t frames, bool measure = true);
     void observeAudioKey(dsp::RoutingInputActivity& activity, const float* input, int32_t frames);

@@ -33,7 +33,7 @@ public sealed class AutomationTools(TrackCollection tracks, EditHistory history,
     // The targets add_automation_lane takes (#627): anything else is refused instead of quietly
     // becoming a volume lane. The names and their meanings live in the tool's description; the
     // refusal itself carries the rest, so the tool list every client loads stays in its budget.
-    private const string LaneTargets = "volume, pan, device_param, midi_param, tempo or midi_cc";
+    private const string LaneTargets = "volume, pan, send, device_param, midi_param, tempo or midi_cc";
 
     [McpServerTool(Name = "list_automation"), ToolSafety(Safety.Read), Description("List a track's automation lanes (index, target, device/param index, point count).")]
     public Task<Lane[]> ListAutomation(int trackId) => Read(() =>
@@ -64,7 +64,7 @@ public sealed class AutomationTools(TrackCollection tracks, EditHistory history,
     [McpServerTool(Name = "add_automation_lane"), ToolSafety(Safety.Change), Description(
         "Add an automation lane. target: \"volume\", \"pan\", \"device_param\" (with deviceIndex+paramIndex) or "
         + "\"midi_param\" (a MIDI effect: deviceIndex = its index from list_midi_fx, paramIndex from describe_device). "
-        + "A send is not an automation target: \"send\" returns -1. "
+        + "For \"send\", deviceIndex is the 0-based return bus, value 0..1. "
         + "\"tempo\" (BPM 20–300) only on the master (get_overview masterTrackId): it is the project tempo — "
         + "its points (a pair on one beat is a jump, curve shapes a ramp) drive playback, the grid and export. "
         + "The master (masterTrackId) also takes \"pan\" and \"device_param\" on its own devices; its volume "
@@ -77,7 +77,9 @@ public sealed class AutomationTools(TrackCollection tracks, EditHistory history,
     public Task<int> AddAutomationLane(int trackId, string target, int deviceIndex = -1, int paramIndex = -1,
         [Description("For target midi_cc: the controller, a number or a name")] string? ctl = null) => Mutate(() =>
     {
-        if (target.Equals("send", StringComparison.OrdinalIgnoreCase)) return -1;   // specs/069
+        if (target.Equals("send", StringComparison.OrdinalIgnoreCase))
+            return deviceIndex >= 0 && deviceIndex < tracks.ReturnCount
+                ? tracks.FindById(trackId)?.Automation.Add(EngineAutomationTarget.Send, deviceIndex, -1) ?? -1 : -1;
         if (tracks.FindById(trackId) is not { } track) return -1;
         if (target.Equals("midi_cc", StringComparison.OrdinalIgnoreCase))
             return track.Automation.Add(EngineAutomationTarget.MidiController, -1,

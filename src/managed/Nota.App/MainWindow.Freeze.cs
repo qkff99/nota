@@ -303,8 +303,9 @@ public partial class MainWindow
             if (Engine.Tracks.TryGetSnapshot(i, out var ti) && ti.Id == trackId) { oldIndex = i; vol = ti.Volume; pan = ti.Pan; break; }
         string oldName = oldTrack.Name;
         int color = oldTrack.ColorIndex;
-        var sends = new float[4];
-        for (int b = 0; b < 4; b++) sends[b] = oldTrack.GetSend(b);
+        var sends = new float[Nota.Engine.Track.SendCapacity];
+        var sendPre = new bool[sends.Length];
+        for (int b = 0; b < sends.Length; b++) { sends[b] = oldTrack.GetSend(b); sendPre[b] = oldTrack.GetSendPre(b); }
 
         try
         {
@@ -313,7 +314,7 @@ public partial class MainWindow
             if (color >= 0) newTrack.ColorIndex = color;
             newTrack.SetVolume(vol);
             newTrack.SetPan(pan);
-            for (int b = 0; b < 4; b++) newTrack.SetSend(b, sends[b]);
+            for (int b = 0; b < sends.Length; b++) { newTrack.SetSend(b, sends[b]); if (sendPre[b]) newTrack.SetSendPre(b, true); }
             newTrack.Clips.AddAudio(tmp, 0);
 
             Engine.Tracks.Remove(oldTrack);

@@ -100,6 +100,12 @@ internal static partial class NativeMethods
     [LibraryImport(Library, EntryPoint = "nota_engine_add_return_track")]
     internal static partial int AddReturnTrack(EngineHandle engine);
 
+    [LibraryImport(Library, EntryPoint = "nota_track_set_send_pre")]
+    internal static partial EngineResult SetTrackSendPre(EngineHandle engine, int trackId, int bus, int pre);
+
+    [LibraryImport(Library, EntryPoint = "nota_track_get_send_pre")]
+    internal static partial int GetTrackSendPre(EngineHandle engine, int trackId, int bus);
+
     [LibraryImport(Library, EntryPoint = "nota_track_set_send")]
     internal static partial EngineResult SetTrackSend(EngineHandle engine, int trackId, int bus, float level);
 

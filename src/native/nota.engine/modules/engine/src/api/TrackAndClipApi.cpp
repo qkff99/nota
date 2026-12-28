@@ -373,6 +373,14 @@ int32_t Engine::Track::cue() const {
 void Engine::Track::setArmed(bool armed) {
     if (auto p = impl_.lock()) p->runtime.recorder().setTrackArmed(id_, armed);
 }
+bool Engine::Track::setSendPre(int32_t bus, bool pre) {
+    auto p = impl_.lock();
+    return p && p->runtime.tracks().setSendPre(id_, bus, pre);
+}
+bool Engine::Track::sendPre(int32_t bus) const {
+    auto p = impl_.lock();
+    return p && p->runtime.tracks().sendPre(id_, bus);
+}
 void Engine::Track::setSend(int32_t bus, float level) {
     if (auto p = impl_.lock()) p->runtime.tracks().setTrackSend(id_, bus, level);
 }

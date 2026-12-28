@@ -67,7 +67,7 @@ public sealed class RoutingGraphTools(TrackCollection tracks, MidiIo midi, Mixer
             info.Volume, info.Pan, t.Monitor, t.RecordInputSource, input.FirstChannel, input.Width,
             main = output == -2 ? (info.GroupId >= 0 ? info.GroupId : tracks.Master.Id) : output,
             followsGroup = output == -2, midiFrom = t.GetMidiSources(), midiOffsetMs = t.GetMidiOffsetMs(),
-            sends = returns.Select(r => new { r.Id, r.Bus, level = t.GetSend(r.Bus) }).Where(r => r.level > 0).ToArray(),
+            sends = returns.Select(r => new { r.Id, r.Bus, level = t.GetSend(r.Bus), preFader = t.GetSendPre(r.Bus) }).Where(r => r.level > 0 || r.preFader).ToArray(),
             instrument = d.InstrumentKind, instrumentKey = d.HasInstrument ? Key(d, -1) : null,
             instrumentRack = d.InstrumentKind is 3 or 4 ? Enumerable.Range(0, rack.ChainCount).Select(c => new
             {

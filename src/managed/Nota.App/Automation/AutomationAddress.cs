@@ -56,7 +56,7 @@ public readonly record struct AutomationAddress(
                 return new(t.TrackId, AutomationTarget.DeviceParameter, t.DeviceIndex, t.ParamIndex, "", chain, slot);
             }
             default:
-                // Sends are not an automation target (specs/069); other rack addresses have no nested write path yet.
+                // Unmapped controls have no MIDI-learn address.
                 return null;
         }
     }

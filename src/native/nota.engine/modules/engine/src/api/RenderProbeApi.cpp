@@ -18,9 +18,10 @@ float Engine::Diagnostics::monitorGain(int32_t track, int32_t write, float value
         t->liveHeld->monitorGain.store(value, std::memory_order_relaxed);
     return t->liveHeld->monitorGain.load(std::memory_order_relaxed);
 }
-bool Engine::Diagnostics::configureProbe(const int32_t* taps, int32_t count, double seconds, bool profile) {
+bool Engine::Diagnostics::configureProbe(
+    const int32_t* taps, int32_t count, double seconds, bool profile, bool offline) {
     auto p = impl_.lock();
-    if (!p || count < 0 || count > 4 || (count && !taps)) return false;
+    if (!p || count < 0 || count > (offline ? 16 : 4) || (count && !taps)) return false;
     auto& rt = p->runtime;
     if (!count && !profile) {
         rt.probes.replace(nullptr);
@@ -35,12 +36,13 @@ bool Engine::Diagnostics::configureProbe(const int32_t* taps, int32_t count, dou
     for (int i = 0; i < count; ++i) {
         auto t = rt.trackForMidiInput(taps[3 * i]);
         const int stage = taps[3 * i + 1], fx = taps[3 * i + 2];
-        if (!t || stage < 0 || stage > detail::RenderProbe::AfterInsert) return false;
+        if (!t || stage < 0 || stage > detail::RenderProbe::KeyInput) return false;
         if (stage >= detail::RenderProbe::BeforeInsert ? fx < 0 || static_cast<size_t>(fx) >= t->devices.size()
                                                        : fx != -1)
             return false;
     }
     auto recorder = std::make_unique<detail::RenderProbe>(taps, count, frames, sr, rt.xrunCount());
+    recorder->offlineOnly = offline;
     if (profile) {
         for (const auto& t : g.tracks) recorder->addChain(t->id(), t->devices.size());
         if (g.masterTrack) recorder->addChain(g.masterTrack->id(), g.masterTrack->devices.size());

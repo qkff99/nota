@@ -203,7 +203,8 @@ public sealed class TrackDto
     // The track's articulation map (specs/085), embedded as Nota's map JSON
     // (contracts/nota-articulation-map-file.md). Omitted = none. v30.
     public JsonObject? ArticulationMap { get; set; }
-    public float[] Sends { get; set; } = new float[4];
+    public float[] Sends { get; set; } = new float[Nota.Engine.Track.SendCapacity];
+    public int PreSendMask { get; set; }
     public InstrumentDto? Instrument { get; set; }
     public List<MidiDeviceDto> MidiEffects { get; set; } = new();   // MIDI FX chain, before the instrument
     public List<DeviceDto> Devices { get; set; } = new();

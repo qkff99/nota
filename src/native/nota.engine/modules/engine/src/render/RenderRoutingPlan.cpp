@@ -102,7 +102,7 @@ RenderRoutingPlan::CompiledParamEndpoint RenderRoutingPlan::compileAutomationTar
         if (ep.instrument && !ctlIsReserved(lane.paramIndex))
             ep.kind = CompiledParamEndpoint::Kind::InstrumentController;
         break;
-    case AutomationTarget::Send:
+    case AutomationTarget::Send: ep.kind = CompiledParamEndpoint::Kind::Send; break;
     case AutomationTarget::Tempo: break;
     }
     return ep;

@@ -43,7 +43,10 @@ float nota_probe_monitor_gain(NotaEngine* engine, int32_t track, int32_t write, 
 
 int32_t nota_probe_configure(NotaEngine* e, const int32_t* taps, int32_t count, double seconds, int32_t profile) {
     try {
-        return e && nota::c_abi::eng(e).diagnostics().configureProbe(taps, count, seconds, profile != 0) ? 1 : 0;
+        return e && nota::c_abi::eng(e).diagnostics().configureProbe(
+                        taps, count, seconds, (profile & 1) != 0, (profile & 2) != 0)
+                   ? 1
+                   : 0;
     } catch (...) { return 0; }
 }
 int32_t nota_probe_row(const NotaEngine* e, int32_t kind, int32_t track, int32_t index, double* row) {

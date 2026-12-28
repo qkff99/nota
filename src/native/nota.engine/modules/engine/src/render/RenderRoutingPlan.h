@@ -89,6 +89,7 @@ class RenderRoutingPlan {
             Invalid = 0,
             Volume,
             Pan,
+            Send,
             DeviceGeneric,
             MidiDeviceGeneric,
             InstrumentPlugin,

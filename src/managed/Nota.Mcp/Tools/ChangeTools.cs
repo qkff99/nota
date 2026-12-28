@@ -65,7 +65,7 @@ public sealed class ChangeTools(TrackCollection tracks, Transport transport, Mix
                 Write("midiFrom", t.GetMidiSources());
                 Write("mainOutput", t.GetMainOutput());
                 Write("midiOffsetMs", t.GetMidiOffsetMs());
-                foreach (int bus in buses) Write($"send[{bus}]", t.GetSend(bus));
+                foreach (int bus in buses) { Write($"send[{bus}]", t.GetSend(bus)); Write($"preFader[{bus}]", t.GetSendPre(bus)); }
                 for (int i = 0; i < info.ClipCount; i++)
                 {
                     if (!t.Clips.TryGetSnapshot(i, out var clip)) continue;

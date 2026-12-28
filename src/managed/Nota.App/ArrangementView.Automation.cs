@@ -555,7 +555,8 @@ public sealed partial class ArrangementView
                     case AutomationTarget.Tempo:
                         key = "TEMPO"; apply = () => SetAutoTarget(t, AutomationTarget.Tempo, -1, -1); break;
                     case AutomationTarget.Send:
-                        continue;   // sends are not an automation target (specs/069)
+                    { int bus = info.DeviceIndex;
+                      key = $"S:{bus}"; apply = () => SetAutoTarget(t, AutomationTarget.Send, bus, -1); break; }
                     case AutomationTarget.MidiController:
                     { int ctl = info.ParameterIndex;
                       key = $"C:{ctl}"; apply = () => SetAutoTarget(t, AutomationTarget.MidiController, -1, ctl); break; }
@@ -588,6 +589,10 @@ public sealed partial class ArrangementView
         if (master)
             flyout.Items.Add(Leaf(Loc.T("tempo.target"), "TEMPO", () => SetAutoTarget(t, AutomationTarget.Tempo, -1, -1), automated));
         flyout.Items.Add(Leaf(Loc.T("common.pan"), "PAN", () => SetAutoTarget(t, AutomationTarget.Pan, -1, -1), automated));
+        if (!master && !t.IsReturn)
+            foreach (var (bus, name) in SendBuses())
+                flyout.Items.Add(Leaf(Loc.F("arrangement.send", SendLetter(bus), name), $"S:{bus}",
+                    () => SetAutoTarget(t, AutomationTarget.Send, bus, -1), automated));
         if (AutomationDevices(t) is { } devices)
         {
             // An instrument (deviceIndex -1) exposing params — the built-in Nota Synth

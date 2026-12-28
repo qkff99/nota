@@ -254,7 +254,7 @@ public sealed partial class DeviceChainView : UserControl
         for (int i = 0; i < count; i++) _row.Children.Add(Card(DeviceCard(i, count), FocusSection.Audio, i));
 
         int returns = _tracks.ReturnCount;
-        if (returns > 0 && !IsReturnTrack(_trackId) && !IsGroupTrack(_trackId)) _row.Children.Add(SendsCard());
+        if (returns > 0 && !IsReturnTrack(_trackId)) _row.Children.Add(SendsCard());
 
         _row.Children.Add(AddDeviceCard());
     }
@@ -370,7 +370,7 @@ public sealed partial class DeviceChainView : UserControl
             value.BindResource(TextBlock.FontFamilyProperty, "Font.Measure");
             var knob = new Knob(track.GetSend(bus), 1.0) { Accent = true, Default = 0, Format = v => Pct((float)v) };
             int b = bus;
-            SendControl.Attach(knob, track, b, v => value.Text = Pct((float)v));   // undoable, writes automation (specs/072)
+            SendControl.Attach(knob, track, b, _mixer, v => value.Text = Pct((float)v));   // undoable, writes automation (specs/072)
             // Follow the Session / Mixer send faders and automation (#138).
             card.Add(() =>
             {

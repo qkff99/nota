@@ -243,7 +243,13 @@ void EngineRuntime::renderOffline(float* out, int32_t frames) {
         midiClock_.serial.fetch_add(1, std::memory_order_release);
     }
     offlineFrames_ += static_cast<uint64_t>(std::max(0, frames));
+    probe_ = probes.begin(frames, sr, true);
     processBlock(out, nullptr, frames); // no Cue in a bounce (specs/089 FR-016)
+    if (probe_) {
+        probe_->finish(frames, xrunCount(), transport_.positionBeats(), 0);
+        probe_ = nullptr;
+        probes.end();
+    }
 }
 
 void EngineRuntime::endCountIn() {

@@ -1047,7 +1047,7 @@ public sealed partial class MixerView : UserControl
     private Control SendsRow(int id, int returns)
     {
         var body = new StackPanel { Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
-        for (int bus = 0; bus < 2; bus++)
+        for (int bus = 0; bus < Math.Max(2, returns); bus++)
         {
             char letter = (char)('A' + bus);
             var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
@@ -1057,7 +1057,7 @@ public sealed partial class MixerView : UserControl
                 if (_tracks.FindById(id) is not { } track) break;
                 var f = new MiniFader(track.GetSend(bus), 1.0) { VerticalAlignment = VerticalAlignment.Center, Text = NotaNum.Pct };
                 int b = bus;
-                SendControl.Attach(f, track, b);
+                SendControl.Attach(f, track, b, _mixer);
                 ValueEntry.Attach(f, f.EntryField(Loc.F("common.send", (char)('A' + b)), NotaNum.Pct));
                 _sendFaders.Add((track, b, f));
                 Grid.SetColumn(f, 1); grid.Children.Add(f);
@@ -1069,7 +1069,7 @@ public sealed partial class MixerView : UserControl
             }
             body.Children.Add(grid);
         }
-        return new Border { Height = 42, BorderBrush = BorderInner, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(7, 5), Child = body };
+        return new Border { Height = 42, BorderBrush = BorderInner, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(7, 5), Child = SendControl.View(body, returns) };
     }
 
     private Control PanRow(int id, float pan, bool isGroup = false, bool master = false)

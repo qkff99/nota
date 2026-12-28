@@ -55,6 +55,8 @@ class TrackOps {
     bool removeTracks(const int32_t* ids, int32_t n);
 
     int32_t addReturnTrack();
+    bool setSendPre(int32_t id, int32_t bus, bool pre);
+    bool sendPre(int32_t id, int32_t bus) const;
     void setTrackSend(int32_t trackId, int32_t bus, float level);
     float trackSend(int32_t trackId, int32_t bus) const;
     int32_t returnTrackCount() const;

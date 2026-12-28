@@ -3,8 +3,7 @@
 //
 // Arrangement · send levels in the track headers (specs/069, #143). A Large track card carries
 // a row of inline knobs, one per return in bus order, so a send can be set without leaving
-// the Arrangement. The knobs write the live level only (not an undo step, not an automation
-// lane) and follow sends moved anywhere else on the meter tick.
+// the Arrangement. The knobs follow sends moved anywhere else on the meter tick.
 
 using System;
 using System.Collections.Generic;
@@ -127,7 +126,7 @@ public sealed partial class ArrangementView
             ToolTip.SetTip(cell, SendTip(bus, name, level));
             int b = bus;
             var shown = value;
-            SendControl.Attach(knob, track, b, v =>
+            SendControl.Attach(knob, track, b, _engine.Mixer, v =>
             {
                 if (shown is not null) shown.Text = SendLevelText(v);
                 ToolTip.SetTip(cell, SendTip(b, name, v));
@@ -137,7 +136,12 @@ public sealed partial class ArrangementView
             Grid.SetColumn(cell, i);
             row.Children.Add(cell);
         }
-        return row;
+        return full || buses.Count <= 4 ? row : new ScrollViewer
+        {
+            Content = row, MaxWidth = contentW,
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
+        };
     }
 
     // Follow sends changed elsewhere — the Mixer, the Sends card, MCP — unless in the hand.

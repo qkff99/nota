@@ -244,6 +244,7 @@
     "modular.dock_window": "Dock Modular in the main window",
     "modular.global_audio_pair": "Audio 1/2",
     "modular.global_midi_source": "MIDI input",
+    "send.pre_fader": "Pre-fader send",
     "modular.global_post_fader": "Post fader",
     "modular.global_pre_effects": "Pre effects",
     "modular.global_chain": "Chain {0}",

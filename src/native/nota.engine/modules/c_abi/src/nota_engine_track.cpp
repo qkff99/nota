@@ -138,6 +138,13 @@ int32_t nota_engine_add_return_track(NotaEngine* e) {
     return e ? nota::c_abi::eng(e).mixer().addReturn() : 0;
 }
 
+NotaResult nota_track_set_send_pre(NotaEngine* e, int32_t id, int32_t bus, int32_t pre) {
+    return e && nota::c_abi::trackHandle(nota::c_abi::eng(e), id).setSendPre(bus, pre != 0) ? NOTA_OK
+                                                                                            : NOTA_ERR_INVALID_ARG;
+}
+int32_t nota_track_get_send_pre(const NotaEngine* e, int32_t id, int32_t bus) {
+    return e && nota::c_abi::trackHandle(nota::c_abi::ceng(e), id).sendPre(bus) ? 1 : 0;
+}
 NotaResult nota_track_set_send(NotaEngine* e, int32_t id, int32_t bus, float level) {
     if (!e) return NOTA_ERR_INVALID_ARG;
     nota::c_abi::trackHandle(nota::c_abi::eng(e), id).setSend(bus, level);

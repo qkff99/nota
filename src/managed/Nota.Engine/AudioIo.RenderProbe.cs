@@ -5,7 +5,7 @@ using Nota.Engine.Interop;
 
 namespace Nota.Engine;
 
-public enum AudioProbeStage { PreFx, PostFx, PostFader, BeforeInsert, AfterInsert }
+public enum AudioProbeStage { PreFx, PostFx, PostFader, BeforeInsert, AfterInsert, KeyInput }
 public sealed record AudioProbeSource(int TrackId, AudioProbeStage Stage, int DeviceIndex = -1);
 public sealed record AudioProbeState(int CapacityFrames, double SampleRate, long FramesWritten,
     bool RateChanged, bool Profile, AudioProbeSource[] Sources);
@@ -21,10 +21,10 @@ public sealed record CompensationInfo(int SourceSamples, int ChainSamples, int A
 public sealed partial class AudioIo
 {
     /// <summary>Start a new rolling recorder. No sources and no profile releases the recorder.</summary>
-    public unsafe void ConfigureProbe(AudioProbeSource[] sources, double seconds, bool profile)
+    public unsafe void ConfigureProbe(AudioProbeSource[] sources, double seconds, bool profile, bool offline = false)
     {
-        if (sources.Length > 4) throw new ArgumentOutOfRangeException(nameof(sources));
-        Span<int> triples = stackalloc int[12];
+        if (sources.Length > (offline ? 16 : 4)) throw new ArgumentOutOfRangeException(nameof(sources));
+        Span<int> triples = stackalloc int[48];
         for (int i = 0; i < sources.Length; ++i)
         {
             triples[3*i] = sources[i].TrackId;
@@ -32,7 +32,7 @@ public sealed partial class AudioIo
             triples[3*i+2] = sources[i].DeviceIndex;
         }
         fixed (int* p = triples)
-            if (NativeMethods.ProbeConfigure(_engine.Handle, p, sources.Length, seconds, profile ? 1 : 0) == 0)
+            if (NativeMethods.ProbeConfigure(_engine.Handle, p, sources.Length, seconds, (profile ? 1 : 0) | (offline ? 2 : 0)) == 0)
                 throw new InvalidOperationException("Check tap tracks, device indices, 1..120 seconds, and 256 MiB budget.");
     }
 

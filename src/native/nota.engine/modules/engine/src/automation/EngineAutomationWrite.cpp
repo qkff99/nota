@@ -473,7 +473,8 @@ int32_t AutomationOps::addAutomationLane(int32_t trackId, int32_t target, int32_
     if (tgt == AutomationTarget::MidiController &&
         (old->type() != TrackType::Instrument || trackId == kMasterTrackId || ctlIsReserved(paramIndex)))
         return -1;
-    if (tgt == AutomationTarget::Send) return -1; // specs/069: sends are not an automation target
+    const bool send = tgt == AutomationTarget::Send;
+    if (send && (trackId == kMasterTrackId || deviceIndex < 0 || deviceIndex >= kMaxReturns)) return -1;
     if (tgt == AutomationTarget::Tempo && trackId != kMasterTrackId) return -1; // specs/099: master only
     // specs/099: the master's Volume is the graph-level masterVolume lane; it has no MIDI chain.
     if (trackId == kMasterTrackId && (tgt == AutomationTarget::Volume || tgt == AutomationTarget::MidiDeviceParam))
@@ -487,17 +488,24 @@ int32_t AutomationOps::addAutomationLane(int32_t trackId, int32_t target, int32_
     // Reuse an existing lane on the same target (no snapshot) — one lane per target.
     for (size_t i = 0; i < old->automation.size(); ++i) {
         const TrackLane& l = old->automation[i];
-        if (!l.nested() && l.target == tgt && (!usesDev || l.deviceIndex == deviceIndex) &&
+        if (!l.nested() && l.target == tgt && (!(usesDev || send) || l.deviceIndex == deviceIndex) &&
             (!usesParam || l.paramIndex == paramIndex))
             return static_cast<int32_t>(i);
     }
     auto nt = rt_.cloneTrack(*old);
     TrackLane lane;
     lane.target = tgt;
-    lane.deviceIndex = usesDev ? deviceIndex : -1;
+    lane.deviceIndex = (usesDev || send) ? deviceIndex : -1;
     lane.paramIndex = usesParam ? paramIndex : -1;
     nt->automation.write().push_back(std::move(lane));
     const int32_t index = static_cast<int32_t>(nt->automation.size()) - 1;
+    if (send) {
+        Graph candidate = *rt_.authoring_;
+        for (auto& t : candidate.tracks)
+            if (t->id() == trackId) t = nt;
+        std::vector<size_t> order;
+        if (!EngineRuntime::mainAudioOrder(candidate, order)) return -1;
+    }
     rt_.republishWithTrack(trackId, nt);
     return index;
 }

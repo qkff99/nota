@@ -188,7 +188,10 @@ std::shared_ptr<Track> EngineRuntime::cloneTrack(const Track& t) const {
     nt->setMidiOffsetMs(t.midiOffsetMs());       // MIDI playback offset
     nt->articulationTable = t.articulationTable; // articulation map (shared, immutable)
     nt->articulationMapJson = t.articulationMapJson;
-    for (int b = 0; b < kMaxReturns; ++b) nt->setSend(b, t.send(b)); // M6-1: send levels
+    for (int b = 0; b < kMaxReturns; ++b) {
+        nt->setSend(b, t.send(b));
+        nt->setSendPre(b, t.sendPre(b));
+    }
     nt->clips = t.clips;
     nt->takes = t.takes; // take lanes (specs/067) — CoW slice
     nt->midiClips = t.midiClips;

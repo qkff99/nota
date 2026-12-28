@@ -1,29 +1,80 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Nota DAW Team and contributors. See AUTHORS and LICENSES/.
-//
-// One wiring for every send control (specs/069, #143): the arrangement header's knobs, the
-// Mixer window's and Session mixer's faders and the Devices panel's Sends card. A send is a
-// live level only — not an undo step and not an automation target — so this writes
-// SetTrackSend and nothing else, whichever surface moves it.
 
 using System;
-using Nota.Application;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Nota.Application.Editing;
+using Nota.Application.Localization;
+using Nota.Engine;
+using Track = Nota.Engine.Track;
 
 namespace Nota.App;
 
 internal static class SendControl
 {
-    public static void Attach(Knob knob, Nota.Engine.Track track, int bus, Action<double>? changed = null)
-        => knob.ValueChanged += v =>
-        {
-            if (!track.IsAvailable) return;
-            track.SetSend(bus, (float)v);
-            changed?.Invoke(v);
-        };
+    internal static Control View(Control content, int count) => count <= 2 ? content : new ScrollViewer
+    {
+        Content = content, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+    };
 
-    public static void Attach(MiniFader fader, Nota.Engine.Track track, int bus)
-        => fader.ValueChanged += v =>
+    private sealed class Gesture
+    {
+        private readonly Track _track;
+        private readonly int _bus;
+        private readonly MixGesture? _edit;
+        private readonly Action<double>? _changed;
+
+        public Gesture(Control control, Track track, int bus, Mixer? mixer, Action<double>? changed)
         {
-            if (track.IsAvailable) track.SetSend(bus, (float)v);
-        };
+            _track = track;
+            _bus = bus;
+            _changed = changed;
+            _edit = mixer is null ? null : new MixGesture(mixer, MixGestureTarget.Send(track.Id, bus));
+            var pre = new MenuItem { Header = Loc.T("send.pre_fader"), ToggleType = MenuItemToggleType.CheckBox };
+            var menu = new ContextMenu { Items = { pre } };
+            menu.Opened += (_, _) => pre.IsChecked = track.IsAvailable && track.GetSendPre(bus);
+            pre.Click += (_, _) => { if (track.IsAvailable) track.SetSendPre(bus, !track.GetSendPre(bus)); };
+            control.ContextMenu = menu;
+        }
+
+        public void Begin()
+        {
+            if (!_track.IsAvailable) return;
+            _edit?.Begin();
+            _track.Automation.BeginWrite(AutomationTarget.Send, _bus, -1, "");
+        }
+
+        public void Set(double value)
+        {
+            if (!_track.IsAvailable) return;
+            void Write(double v) => _track.SetSend(_bus, (float)v);
+            if (_edit is null) Write(value);
+            else _edit.Change(value, Write);
+            _changed?.Invoke(value);
+        }
+
+        public void End()
+        {
+            if (_track.IsAvailable) _track.Automation.EndWrite(AutomationTarget.Send, _bus, -1, "");
+            _edit?.End();
+        }
+    }
+
+    public static void Attach(Knob knob, Track track, int bus, Mixer? mixer, Action<double>? changed = null)
+    {
+        var g = new Gesture(knob, track, bus, mixer, changed);
+        knob.GestureBegin += g.Begin;
+        knob.ValueChanged += g.Set;
+        knob.GestureEnd += g.End;
+    }
+
+    public static void Attach(MiniFader fader, Track track, int bus, Mixer mixer)
+    {
+        var g = new Gesture(fader, track, bus, mixer, null);
+        fader.GestureBegin += g.Begin;
+        fader.ValueChanged += g.Set;
+        fader.GestureEnd += g.End;
+    }
 }

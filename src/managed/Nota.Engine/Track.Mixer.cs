@@ -103,7 +103,21 @@ public sealed partial class Track
         get { EnsureAvailable(); return ReadCue(_engine, Id); }
     }
 
-    /// <summary>Set the post-fader send level in linear gain for the given return bus.</summary>
+    public const int SendCapacity = 16;
+
+    public bool GetSendPre(int bus)
+    {
+        EnsureAvailable();
+        return NativeMethods.GetTrackSendPre(_engine.Handle, Id, bus) != 0;
+    }
+
+    public void SetSendPre(int bus, bool pre)
+    {
+        EnsureAvailable();
+        EngineException.Check(NativeMethods.SetTrackSendPre(_engine.Handle, Id, bus, pre ? 1 : 0), nameof(SetSendPre));
+    }
+
+    /// <summary>Set the send level in linear gain for the given return bus.</summary>
     public void SetSend(int bus, float gain)
     {
         EnsureAvailable();

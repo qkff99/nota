@@ -41,7 +41,7 @@ public sealed partial class SessionView
         public required Action UpdateMeter { get; init; }
     }
 
-    private int ReturnRows => Math.Min(_engine.Tracks.ReturnCount, 4);
+    private int ReturnRows => _engine.Tracks.ReturnCount;
 
     private List<(int Id, string Name)> Returns()
     {
@@ -149,7 +149,7 @@ public sealed partial class SessionView
                     // The send amount is written inside the bar (style guide: shell sliders).
                     static string SendText(double v) => v <= 0.005 ? "–" : NotaNum.Str(v * 100, "0");
                     var f = new MiniFader(track.GetSend(bus), 1.0) { Default = 0, Text = SendText };
-                    f.ValueChanged += v => { if (track.IsAvailable) track.SetSend(bus, (float)v); };
+                    SendControl.Attach(f, track, bus, _engine.Mixer);
                     ValueEntry.Attach(f, f.EntryField(Loc.T("session.mixer.send"), SendText));
                     sendSyncs.Add(() =>
                     {

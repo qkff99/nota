@@ -30,7 +30,7 @@ enum class AutomationTarget : int32_t {
 };
 
 inline bool isMixTarget(AutomationTarget t) noexcept {
-    return t == AutomationTarget::Volume || t == AutomationTarget::Pan;
+    return t == AutomationTarget::Volume || t == AutomationTarget::Pan || t == AutomationTarget::Send;
 }
 
 struct AutomationPoint {

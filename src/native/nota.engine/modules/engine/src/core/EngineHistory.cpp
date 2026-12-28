@@ -275,7 +275,11 @@ bool EngineRuntime::mixValue(const MixTarget& t, float& v) const {
     }
     auto tr = findTrackAuthoring(t.trackId);
     if (!tr) return false;
-    if (t.kind == MixKind::TrackSend) return false; // specs/069: a send is not an undo step
+    if (t.kind == MixKind::TrackSend) {
+        if (t.deviceIndex < 0 || t.deviceIndex >= kMaxReturns) return false;
+        v = tr->send(t.deviceIndex);
+        return true;
+    }
     v = t.kind == MixKind::TrackVolume ? tr->volume() : tr->pan();
     return true;
 }
@@ -334,8 +338,12 @@ bool EngineRuntime::applyMix(const MixChange& c, bool after) {
         return true;
     }
     auto tr = findTrackAuthoring(c.trackId);
-    if (!tr) return false;                          // the track is gone: skip quietly
-    if (c.kind == MixKind::TrackSend) return false; // specs/069: nothing to restore
+    if (!tr) return false; // the track is gone: skip quietly
+    if (c.kind == MixKind::TrackSend) {
+        if (c.deviceIndex < 0 || c.deviceIndex >= kMaxReturns) return false;
+        tracks().setTrackSend(c.trackId, c.deviceIndex, v);
+        return true;
+    }
     if (c.kind == MixKind::TrackVolume) tr->setVolume(v);
     else
         tr->setPan(v);

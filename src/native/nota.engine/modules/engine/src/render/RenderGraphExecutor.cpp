@@ -141,7 +141,7 @@ void RenderGraphExecutor::runLeafDeviceList(EngineRuntime& eng, Graph* g, Track&
                             RoutingOutputScope::planar(dk->outputActivity, planar->left(), planar->right(), frames);
                         continue;
                     }
-                    eng.feedDeviceKey(g, *dk, t.id(), frames, overridePlanar == nullptr);
+                    eng.feedDeviceKey(g, *dk, t.id(), frames, overridePlanar == nullptr, k);
                     if (spb > 0.0) dk->setTransport(blockStart / spb, spb, playing);
                     dk->setTransportInfo(ti);
                     {
@@ -162,7 +162,7 @@ void RenderGraphExecutor::runLeafDeviceList(EngineRuntime& eng, Graph* g, Track&
             }
         }
 
-        eng.feedDeviceKey(g, *d, t.id(), frames, overridePlanar == nullptr);
+        eng.feedDeviceKey(g, *d, t.id(), frames, overridePlanar == nullptr, i);
         if (spb > 0.0) d->setTransport(blockStart / spb, spb, playing);
         d->setTransportInfo(ti);
         if (probe) probe->write(t.id(), RenderProbe::BeforeInsert, buf, frames, i);

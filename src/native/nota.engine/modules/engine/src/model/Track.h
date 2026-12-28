@@ -306,7 +306,7 @@ enum class TrackType { Audio, Instrument, Return, Group };
 
 // Maximum number of return (aux/send) buses (M6-1). Each track carries a fixed
 // atomic send level per bus, so send routing is RT-safe and allocation-free.
-inline constexpr int kMaxReturns = 4;
+inline constexpr int kMaxReturns = 16;
 
 class Track {
   public:
@@ -553,13 +553,27 @@ class Track {
     // Fold one block (sums of L², R², L·R over `frames`) in with step `a` (τ ≈ 0.3 s).
     void stereoFold(double sqL, double sqR, double sLR, int32_t frames, float a);
 
-    // Send levels to return buses (M6-1), post-fader. `bus` is a return slot
+    // Send levels to return buses. The pre/post mask is immutable after graph publication. `bus` is a return slot
     // 0..kMaxReturns-1. Atomic (continuous UI control, like the fader).
     void setSend(int32_t bus, float level) {
         if (bus >= 0 && bus < kMaxReturns) send_[bus].store(level, std::memory_order_relaxed);
     }
     float send(int32_t bus) const {
         return (bus >= 0 && bus < kMaxReturns) ? send_[bus].load(std::memory_order_relaxed) : 0.0f;
+    }
+
+    bool sendPre(int32_t bus) const { return bus >= 0 && bus < kMaxReturns && (preSendMask & (1u << bus)) != 0; }
+    void setSendPre(int32_t bus, bool pre) {
+        if (bus < 0 || bus >= kMaxReturns) return;
+        const auto mask = 1u << bus;
+        preSendMask = pre ? preSendMask | mask : preSendMask & ~mask;
+    }
+    // A silent point on an envelope must not sever its prepared graph edge.
+    bool hasSend(int32_t bus) const {
+        if (send(bus) != 0.f) return true;
+        for (const auto& lane : automation)
+            if (lane.target == dsp::AutomationTarget::Send && lane.deviceIndex == bus && !lane.nested()) return true;
+        return false;
     }
 
     // Return-bus identity (M6-1): >=0 for return tracks, giving the bus slot they
@@ -810,9 +824,10 @@ class Track {
     std::atomic<float> mRmsL_{0.0f};
     std::atomic<float> mRmsR_{0.0f};
     std::atomic<float> stereoL_{0.0f}, stereoR_{0.0f}, stereoLR_{0.0f}; // specs/008
-    std::atomic<float> send_[kMaxReturns] = {};                         // per-return send levels (0 default)
-    int32_t returnIndex_ = -1;                                          // >=0 for return tracks
-    int32_t groupId_ = -1;                                              // parent Group track id, or -1 (top-level)
+    uint32_t preSendMask = 0;
+    std::atomic<float> send_[kMaxReturns] = {}; // per-return send levels (0 default)
+    int32_t returnIndex_ = -1;                  // >=0 for return tracks
+    int32_t groupId_ = -1;                      // parent Group track id, or -1 (top-level)
     int32_t mainOutput_ = kMainLegacy;
     std::atomic<int32_t> recordInputSource_{0}; // 0 hardware, -1 master, >0 source track id
     std::atomic<int32_t> inputFirst_{0};        // hardware input (#340, specs/086)

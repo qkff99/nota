@@ -469,11 +469,13 @@ const float* EngineRuntime::keyBuffer(int32_t src, uint64_t part, bool pre, int3
     return part != 0 ? silentKey_.data() : nullptr;
 }
 
-void EngineRuntime::feedDeviceKey(Graph* g, Device& d, int32_t ownTrackId, int32_t frames, bool measure) {
+void EngineRuntime::feedDeviceKey(
+    Graph* g, Device& d, int32_t ownTrackId, int32_t frames, bool measure, int32_t insert) {
     const auto key = sidechainSettings(*g, d);
     const int32_t src = key.source;
     d.setRenderedSidechain(src, key.gain, key.mix);
     const float* input = src >= 0 ? keyBuffer(src, key.part, key.pre != 0, ownTrackId) : nullptr;
+    if (probe_ && input && insert >= 0) probe_->write(ownTrackId, RenderProbe::KeyInput, input, frames, insert);
     d.feedSidechain(input, frames);
     if (measure && input && !d.wantsMidiKey()) observeAudioKey(d.keyActivity, input, frames);
     const int32_t slot = renderRouteSlotFor(src, key.part);

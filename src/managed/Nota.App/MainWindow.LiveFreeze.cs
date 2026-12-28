@@ -118,8 +118,9 @@ public partial class MainWindow
             float vol = ti.Volume, pan = ti.Pan;
             string srcName = srcTrack.Name;
             int color = srcTrack.ColorIndex;
-            var sends = new float[4];
-            for (int b = 0; b < 4; b++) sends[b] = srcTrack.GetSend(b);
+            var sends = new float[Nota.Engine.Track.SendCapacity];
+            var sendPre = new bool[sends.Length];
+            for (int b = 0; b < sends.Length; b++) { sends[b] = srcTrack.GetSend(b); sendPre[b] = srcTrack.GetSendPre(b); }
 
             var frozenTrack = Engine.Tracks.AddAudio();
             int frozenId = frozenTrack.Id;
@@ -127,7 +128,7 @@ public partial class MainWindow
             if (color >= 0) frozenTrack.ColorIndex = color;
             frozenTrack.SetVolume(vol);
             frozenTrack.SetPan(pan);
-            for (int b = 0; b < 4; b++) frozenTrack.SetSend(b, sends[b]);
+            for (int b = 0; b < sends.Length; b++) { frozenTrack.SetSend(b, sends[b]); if (sendPre[b]) frozenTrack.SetSendPre(b, true); }
             frozenTrack.Clips.AddAudio(wav, 0);
             var mix = FreezeMix.Start(srcTrack, frozenTrack);
             if (srcIndex >= 0) Engine.Tracks.Move(frozenTrack, srcIndex + 1);   // sit directly below the source

@@ -74,8 +74,19 @@ public sealed class TrackTools(TrackCollection tracks, Mixer mixer, EditHistory 
     [McpServerTool(Name = "set_track_group"), ToolSafety(Safety.Change), Description("Move a track into a group (groupId = -1 for top level).")]
     public Task SetTrackGroup(int trackId, int groupId) => Mutate(() => SetGroup(trackId, groupId));
 
-    [McpServerTool(Name = "set_send"), ToolSafety(Safety.Change), Description("Set a track's post-fader send level (0..1) to a return bus (0-based). Not an undo step.")]
-    public Task SetSend(int trackId, int returnBus, [Description("0..1")] float level) => Mutate(() => SetTrack(trackId, track => track.SetSend(returnBus, Math.Clamp(level, 0f, 1f))));   // a live level, not an undo step (specs/069)
+    [McpServerTool(Name = "set_send"), ToolSafety(Safety.Change), Description("Undoable send. Bus 0..15. preFader taps after effects before fader/pan, false follows the fader. Omit to keep the current tap.")]
+    public Task SetSend(int trackId, int returnBus, float level, bool? preFader = null) => Mutate(() =>
+    {
+        if (returnBus < 0 || returnBus >= tracks.ReturnCount || !float.IsFinite(level) || level is < 0 or > 1)
+            throw new ArgumentOutOfRangeException(nameof(returnBus));
+        SetTrack(trackId, track =>
+        {
+            MixEdit.Step(mixer, () => track.SetSend(returnBus, level), MixGestureTarget.Send(trackId, returnBus));
+            if (Math.Abs(track.GetSend(returnBus) - level) > 1e-5f)
+                throw new InvalidOperationException("The send was rejected. Check return feedback and automation.");
+            if (preFader is bool pre) track.SetSendPre(returnBus, pre);
+        });
+    });
 
     private void SetTrack(int trackId, Action<Track> action)
     {

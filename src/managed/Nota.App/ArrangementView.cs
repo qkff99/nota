@@ -2667,7 +2667,7 @@ public sealed partial class ArrangementView : UserControl
             static string SendText(double v) => v <= 0.005 ? "–" : NotaNum.Pct(v);
             var f = new MiniFader(track.GetSend(bus), 1.0) { Default = 0, Text = SendText, VerticalAlignment = VerticalAlignment.Center };
             int b = bus;
-            SendControl.Attach(f, track, b);
+            SendControl.Attach(f, track, b, _engine.Mixer);
             ValueEntry.Attach(f, f.EntryField(Loc.F("common.send", SendLetter(b)), SendText));
             _sendFaders.Add((track, b, f));
             var swatch = new Border { Width = 6, Height = 6, CornerRadius = NotaRadius.Fine, Background = TrackBrush(r.ColorIndex), VerticalAlignment = VerticalAlignment.Center };

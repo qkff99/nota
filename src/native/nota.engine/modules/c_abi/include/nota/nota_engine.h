@@ -405,7 +405,7 @@ NOTA_API int32_t nota_engine_graph_retire_selftest(NotaEngine* engine);
  * Lanes are structural data on the track (snapshot + undo/redo, M6-6). A lane
  * targets track volume (target 0), pan (1), a built-in device param (2, with
  * device_index/param_index) or a send level (5, specs/072: device_index = the return bus
- * 0..3, values 0..1; deleting a return drops its bus's lanes and renumbers later buses).
+ * 0..15, values 0..1; deleting a return drops its bus's lanes and renumbers later buses).
  * Tempo (6, specs/099) is valid only on nota_engine_master_track_id(): values are BPM, clamped
  * to 20..300 on set; it is not a parameter but the project's tempo map, rebuilt from the lane
  * on every edit (set, live set, section/time edits) and restored with it by undo/redo;
@@ -752,6 +752,7 @@ NOTA_API float nota_probe_monitor_gain(NotaEngine* engine, int32_t track, int32_
 /* Live tap recorder, control thread only. Configure up to four triples:
  * track ID, stage (0 pre FX, 1 post FX, 2 post fader, 3/4 before/after insert), insert index or -1.
  * A zero count and no profile releases the recorder. Returns 1 on success. */
+/* profile bit 0: timing, bit 1: offline taps only (up to 16). Stage 5 = insert audio key. */
 NOTA_API int32_t nota_probe_configure(
     NotaEngine* engine, const int32_t* triples, int32_t count, double seconds, int32_t profile);
 /* Eight doubles per row. Kinds: 0 status, 1 tap(index), 2 callback, 3 cost(track,index),
@@ -978,7 +979,10 @@ NOTA_API NotaResult nota_engine_remove_tracks(NotaEngine* engine, const int32_t*
  * its device chain then mixing to master. Returns id (>0), or 0 if the fixed
  * number of return slots is exhausted. */
 NOTA_API int32_t nota_engine_add_return_track(NotaEngine* engine);
-/* Post-fader send level (0 = off) from a track to return bus `bus`
+/* Source of a send. Zero = post fader, nonzero = post FX before fader and pan. */
+NOTA_API NotaResult nota_track_set_send_pre(NotaEngine* engine, int32_t track_id, int32_t bus, int32_t pre);
+NOTA_API int32_t nota_track_get_send_pre(const NotaEngine* engine, int32_t track_id, int32_t bus);
+/* Send level (0 = off) from a track to return bus `bus`
  * (0..return_count-1). Atomic — a continuous control like the fader. */
 NOTA_API NotaResult nota_track_set_send(NotaEngine* engine, int32_t track_id, int32_t bus, float level);
 NOTA_API float nota_track_get_send(const NotaEngine* engine, int32_t track_id, int32_t bus);
@@ -1542,7 +1546,7 @@ NOTA_API NotaResult nota_engine_poll(NotaEngine* engine);
  * slots, arrangement sections) — restores a retained Graph snapshot — and of volume /
  * pan / master volume (009) and device-parameter (016) steps made through value
  * gestures. Returns NOTA_OK if a step was applied, NOTA_ERR_UNKNOWN if there was nothing
- * to undo/redo. Mute, solo, sends, bypass and the transport are not covered. */
+ * to undo/redo. Mute, solo, bypass and the transport are not covered. */
 NOTA_API NotaResult nota_engine_undo(NotaEngine* engine);
 NOTA_API NotaResult nota_engine_redo(NotaEngine* engine);
 NOTA_API int32_t nota_engine_can_undo(const NotaEngine* engine);
@@ -1555,7 +1559,7 @@ NOTA_API void nota_engine_undo_group_end(NotaEngine* engine);
  * outermost one, everything since its begin is reverted and no undo step is left; the
  * redo branch is what it was at that begin. Returns 1 when it reverted, 0 when the group
  * was nested (it just closes; the enclosing group decides) or none was open. Message
- * thread. Mute, solo, sends, bypass and the transport are not reverted (see undo). */
+ * thread. Mute, solo, bypass and the transport are not reverted (see undo). */
 NOTA_API int32_t nota_engine_undo_group_cancel(NotaEngine* engine);
 /* How many undoable edits were made so far, those inside a group included. It only grows, and
  * mix value gestures, undo, redo and edits made while suspended do not count: a gesture that
@@ -1585,11 +1589,9 @@ NOTA_API void nota_engine_clear_undo_history(NotaEngine* engine);
 #define NOTA_MIX_MIDI_DEVICE_PARAM 4 /* MIDI effect: device_index = MIDI-FX chain position */
 #define NOTA_MIX_PLUGIN_PARAM 5      /* normalized 0..1; device_index -1 = the instrument */
 #define NOTA_MIX_PRESET_TAG                                                                                            \
-    6 /* a device's preset tag (specs/048): device_index as the
+    6                         /* a device's preset tag (specs/048): device_index as the
                                          * surface needs, param_index = the surface (below) */
-#define NOTA_MIX_TRACK_SEND                                                                                            \
-    8 /* rejected (specs/069): a send level is not an undo step.
-                                         * A gesture that names this kind records nothing. */
+#define NOTA_MIX_TRACK_SEND 8 /* send level, device_index is the bus, 0..15. */
 
 typedef struct NotaMixTarget {
     int32_t kind;         /* NOTA_MIX_* */

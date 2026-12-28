@@ -375,8 +375,8 @@ void RenderGraphExecutor::reduceLeavesAndMeterInputs(MixContext& ctx, const int3
                 if (w.anySend)
                     for (int b = 0; b < ctx.numReturns; ++b)
                         if (w.sends[b] != 0.0f)
-                            simd_audio::addStereoScaled(
-                                eng.returnBus_[static_cast<size_t>(b)].data(), m, w.sends[b], w.sends[b], ctx.frames);
+                            simd_audio::addStereoScaled(eng.returnBus_[static_cast<size_t>(b)].data(),
+                                t.sendPre(b) ? post : m, w.sends[b], w.sends[b], ctx.frames);
             }
             acc = scanPannedMetrics(m, ctx.frames, w.tapRec, eng.internalQueue_, w.toMix);
         } else {
@@ -398,8 +398,10 @@ void RenderGraphExecutor::reduceLeavesAndMeterInputs(MixContext& ctx, const int3
                 if (w.anySend)
                     for (int b = 0; b < ctx.numReturns; ++b)
                         if (w.sends[b] != 0.0f) {
-                            eng.returnBus_[static_cast<size_t>(b)][static_cast<size_t>(i * 2)] += l * w.sends[b];
-                            eng.returnBus_[static_cast<size_t>(b)][static_cast<size_t>(i * 2 + 1)] += r * w.sends[b];
+                            eng.returnBus_[static_cast<size_t>(b)][static_cast<size_t>(i * 2)] +=
+                                (t.sendPre(b) ? post[i * 2] : l) * w.sends[b];
+                            eng.returnBus_[static_cast<size_t>(b)][static_cast<size_t>(i * 2 + 1)] +=
+                                (t.sendPre(b) ? post[i * 2 + 1] : r) * w.sends[b];
                         }
                 acc.peakL = std::max(acc.peakL, std::fabs(l));
                 acc.peakR = std::max(acc.peakR, std::fabs(r));
@@ -417,10 +419,12 @@ void RenderGraphExecutor::reduceLeavesAndMeterInputs(MixContext& ctx, const int3
         }
         if (acc.peakL > 0.0f || acc.peakR > 0.0f) {
             if (w.destSlot >= 0) eng.busState_.groups.markActive(static_cast<size_t>(w.destSlot));
-            if (w.anySend)
-                for (int b = 0; b < ctx.numReturns; ++b)
-                    if (w.sends[b] != 0.0f) eng.busState_.returns.markActive(static_cast<size_t>(b));
         }
+        // Pre-fader taps stay audible even with a zero source fader.
+        if (w.anySend)
+            for (int b = 0; b < ctx.numReturns; ++b)
+                if (w.sends[b] != 0.f && (t.sendPre(b) || acc.peakL > 0.f || acc.peakR > 0.f))
+                    eng.busState_.returns.markActive(static_cast<size_t>(b));
         t.stereoFold(acc.sqL, acc.sqR, acc.sLR, ctx.frames, ctx.stereoA);
         t.setMeter(acc.peakL, acc.peakR, render_detail::rmsFromSquareSum(acc.sqL, ctx.frames),
             render_detail::rmsFromSquareSum(acc.sqR, ctx.frames));

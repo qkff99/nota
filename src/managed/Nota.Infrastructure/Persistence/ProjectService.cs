@@ -222,7 +222,11 @@ public sealed class ProjectService
                     }).ToList();
                 }
             }
-            for (int b = 0; b < t.Sends.Length; b++) t.Sends[b] = track.GetSend(b);
+            for (int b = 0; b < t.Sends.Length; b++)
+            {
+                t.Sends[b] = track.GetSend(b);
+                if (track.GetSendPre(b)) t.PreSendMask |= 1 << b;
+            }
 
             var devices = track.Devices;
             if (isInstrument)
@@ -1125,7 +1129,11 @@ public sealed class ProjectService
                 track.SetMidiInput(t.MidiInputUid, t.MidiInputChannel ?? 0);
             if (t.MidiOffsetMs is { } offMs && double.IsFinite(offMs)) track.SetMidiOffsetMs(offMs);   // v30; absent = 0, engine clamps
             if (t.Type == 1 && t.ArticulationMap is { } artMap) ApplyArticulationMap(track, artMap, warnings);   // v30
-            for (int b = 0; b < t.Sends.Length && b < 4; b++) track.SetSend(b, t.Sends[b]);
+            for (int b = 0; b < t.Sends.Length && b < Nota.Engine.Track.SendCapacity; b++)
+            {
+                track.SetSend(b, t.Sends[b]);
+                if ((t.PreSendMask & (1 << b)) != 0) track.SetSendPre(b, true);
+            }
 
             var trackDevices = track.Devices;
             var ccPaths = new List<(int mi, int chain, int slot)>();   // CC targets inside racks: after the devices
